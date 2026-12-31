@@ -1,6 +1,6 @@
 -- ============================================================================
--- DON'T CLOSE THE ELEVATOR - AUTO LIFT GUARD v4.2+ (MERGED EDITION)
--- Gabungan   : Instant Anomaly Close + lock1236 + InsideScenes Fix + Miracle Hold
+-- DON'T CLOSE THE ELEVATOR - AUTO LIFT GUARD v4.2+ (TURBO + ANTI-LAG EDITION)
+-- Fix Utama  : Server-Clock Lock + 0ms Pure Anomaly Slam + Anti-Lag FPS Boost
 -- PlaceId    : 76598328332552 | Mobile (HP) & PC | Solo, Co-op & Endless Mode
 -- ============================================================================
 
@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
 
 local VirtualInputManager = nil
 pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
@@ -27,12 +28,13 @@ end
 
 -- 1. KONFIGURASI & STATE
 -- toolMode:
---   1 = IMPOSSIBLE SAJA (Hemat! Hanya bidik & lempar saat warga mustahil selamat / dicegat / darurat)
---   2 = SEMUA ANOMALI   (Bidik & lempar ke semua lantai monster / chase saat anomali muncul)
+--   1 = IMPOSSIBLE SAJA (Hemat! Hanya lempar saat warga dicegat / dimakan / darurat)
+--   2 = SEMUA ANOMALI   (Lempar tool ke semua lantai monster / chase saat anomali muncul)
 --   0 = OFF             (Manual penuh)
 local Cfg = {
-  autoDoor  = true,  -- Auto tutup anomali instan + 6-lapis proteksi warga asli + Miracle Rescue Hold
-  humanize  = false, -- false = INSTAN, true = NATURAL
+  autoDoor  = true,  -- Auto tutup anomali 0ms + 6-lapis proteksi warga asli + Miracle Hold
+  humanize  = false, -- false = INSTAN (0ms begitu pintu buka!), true = NATURAL
+  antiLag   = true,  -- FPS Boost: matikan efek berat 3D lobby + dekorasi UI per-frame
   autoQTE   = true,  -- Hold1258, Fight1236, Push1225, Inside1235
   toolMode  = 1,     -- Default: 1 (IMPOSSIBLE SAJA)
   autoSpin  = true,  -- Auto spin & pilih buff terbaik (Darah, Lift Cepat, Kue/Bebek, dll)
@@ -42,11 +44,11 @@ local Cfg = {
 
 local Alive = true
 local Conns, Restorers = {}, {}
-local Seen = setmetatable({}, { __mode = "k" })
+local ResolvedScenes = setmetatable({}, { __mode = "k" })
 local Stats = { floors = 0, closed = 0, spins = 0, tools = 0, miracles = 0, qte = 0 }
 local UI = {}
 
--- 2. PANEL UI INSTAN (TOP-LEFT: BEBAS DARI TOOLS BAWAH & AREA KORIDOR TENGAH)
+-- 2. PANEL UI RINGAN (TOP-LEFT: BEBAS DARI TOOLS BAWAH & KORIDOR TENGAH)
 local function mountGuiParent()
   if type(gethui) == "function" then
     local ok, h = pcall(gethui)
@@ -70,7 +72,7 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 999999
 ScreenGui.Parent = mountGuiParent()
 
-local FULL_H, MINI_H = 310, 34
+local FULL_H, MINI_H = 326, 34
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
@@ -116,10 +118,10 @@ TitleLbl.Size = UDim2.new(1, -78, 1, 0)
 TitleLbl.Position = UDim2.fromOffset(24, 0)
 TitleLbl.BackgroundTransparency = 1
 TitleLbl.Font = Enum.Font.GothamBold
-TitleLbl.TextSize = 12
+TitleLbl.TextSize = 11
 TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 TitleLbl.TextColor3 = Color3.fromRGB(255, 225, 155)
-TitleLbl.Text = "AUTO LIFT GUARD v4.2+"
+TitleLbl.Text = "AUTO LIFT v4.2+ [ANTI-LAG]"
 TitleLbl.Parent = Header
 
 local MinBtn = Instance.new("TextButton")
@@ -170,12 +172,14 @@ local function mkLabel(y, h, font, sz, col, txt)
 end
 
 UI.badge  = mkLabel(4, 18, Enum.Font.GothamBold, 11, Color3.fromRGB(120, 235, 155), "[SIAGA] Memuat modul...")
-UI.detail = mkLabel(22, 16, Enum.Font.Gotham, 10, Color3.fromRGB(205, 210, 225), "Instant Close + Bullseye Miracle")
+UI.detail = mkLabel(22, 16, Enum.Font.Gotham, 10, Color3.fromRGB(205, 210, 225), "0ms Anomaly Slam + FPS Boost")
 UI.stats  = mkLabel(40, 14, Enum.Font.GothamMedium, 9, Color3.fromRGB(150, 160, 185), "Lantai:0 | Tutup:0 | Tool:0 | Spin:0")
+
+local applyAntiLag -- dideklarasikan lebih dulu untuk tombol UI
 
 local function makeToggle(yPos, getText, getStyle, onClick)
   local btn = Instance.new("TextButton")
-  btn.Size = UDim2.new(1, -16, 0, 28)
+  btn.Size = UDim2.new(1, -16, 0, 26)
   btn.Position = UDim2.fromOffset(8, yPos)
   btn.BorderSizePixel = 0
   btn.Font = Enum.Font.GothamSemibold
@@ -208,17 +212,30 @@ makeToggle(104,
     Dot.BackgroundColor3 = Cfg.autoDoor and Color3.fromRGB(90, 240, 135) or Color3.fromRGB(235, 95, 85)
   end)
 
-makeToggle(137,
-  function() return "Timing Tutup: " .. (Cfg.humanize and "NATURAL" or "INSTAN") end,
-  function() return stdStyle(Cfg.humanize) end,
+makeToggle(135,
+  function() return "Timing Tutup: " .. (Cfg.humanize and "NATURAL" or "INSTAN (0ms)") end,
+  function() return stdStyle(not Cfg.humanize) end,
   function() Cfg.humanize = not Cfg.humanize end)
 
-makeToggle(170,
+makeToggle(166,
+  function() return "Anti-Lag / FPS Boost: " .. (Cfg.antiLag and "ON" or "OFF") end,
+  function()
+    if Cfg.antiLag then
+      return Color3.fromRGB(30, 78, 108), Color3.fromRGB(165, 235, 255)
+    end
+    return Color3.fromRGB(34, 37, 48), Color3.fromRGB(190, 195, 210)
+  end,
+  function()
+    Cfg.antiLag = not Cfg.antiLag
+    if applyAntiLag then pcall(applyAntiLag, Cfg.antiLag) end
+  end)
+
+makeToggle(197,
   function() return "Auto QTE & Impostor: " .. (Cfg.autoQTE and "ON" or "OFF") end,
   function() return stdStyle(Cfg.autoQTE) end,
   function() Cfg.autoQTE = not Cfg.autoQTE end)
 
-makeToggle(203,
+makeToggle(228,
   function()
     if Cfg.toolMode == 1 then return "Tools: IMPOSSIBLE SAJA"
     elseif Cfg.toolMode == 2 then return "Tools: SEMUA ANOMALI"
@@ -238,12 +255,12 @@ makeToggle(203,
     else Cfg.toolMode = 1 end
   end)
 
-makeToggle(236,
+makeToggle(259,
   function() return "Auto Spin & Klaim Buff: " .. (Cfg.autoSpin and "ON" or "OFF") end,
   function() return stdStyle(Cfg.autoSpin) end,
   function() Cfg.autoSpin = not Cfg.autoSpin end)
 
-makeToggle(269,
+makeToggle(290,
   function() return "Auto Skip Radio: " .. (Cfg.autoSkip and "ON" or "OFF") end,
   function() return stdStyle(Cfg.autoSkip) end,
   function() Cfg.autoSkip = not Cfg.autoSkip end)
@@ -277,9 +294,41 @@ do
   end))
 end
 
+-- 3. DATA, CACHE ANTI-LAG, & MODUL GAME CTE
+local SavedLag = {
+  lighting = nil,
+  parts    = setmetatable({}, { __mode = "k" }),
+  fx       = setmetatable({}, { __mode = "k" }),
+  ui       = setmetatable({}, { __mode = "k" }),
+  lobby3d  = setmetatable({}, { __mode = "k" }),
+}
+
+local function restoreAntiLagAll()
+  if SavedLag.lighting then
+    pcall(function()
+      Lighting.GlobalShadows = SavedLag.lighting.GlobalShadows
+      Lighting.EnvironmentDiffuseScale = SavedLag.lighting.Diffuse
+      Lighting.EnvironmentSpecularScale = SavedLag.lighting.Specular
+    end)
+  end
+  for fxObj, en in pairs(SavedLag.fx) do
+    pcall(function() if fxObj and fxObj.Parent then fxObj.Enabled = en end end)
+  end
+  for part, cast in pairs(SavedLag.parts) do
+    pcall(function() if part and part.Parent then part.CastShadow = cast end end)
+  end
+  for uiObj, vis in pairs(SavedLag.ui) do
+    pcall(function() if uiObj and uiObj.Parent then uiObj.Visible = vis end end)
+  end
+  for part, tr in pairs(SavedLag.lobby3d) do
+    pcall(function() if part and part.Parent then part.LocalTransparencyModifier = tr end end)
+  end
+end
+
 local function cleanupAll()
   if not Alive then return end
   Alive = false
+  pcall(restoreAntiLagAll)
   for _, fn in ipairs(Restorers) do pcall(fn) end
   table.clear(Restorers)
   for _, c in ipairs(Conns) do pcall(function() c:Disconnect() end) end
@@ -289,16 +338,16 @@ end
 Env.__KIM_ELEVATOR_CLEANUP = cleanupAll
 table.insert(Conns, CloseBtn.Activated:Connect(cleanupAll))
 
--- 3. DATA & MODUL GAME CTE
 local Live = {}
-local Door = { id = 0, open = false, openedAt = 0, prevRatio = 0, closing = false, lastGc = 0, needGc = false }
+local PendingPacket = nil
+local Door = { id = 0, open = false, openedAt = 0, prevRatio = 0, closing = false, lastGc = 0, didInitGc = false }
 local RS = {
   scene = nil, token = nil, at = 0, clockFn = nil, localStart = 0,
   liveEl = nil, liveStamp = 0, action = "IDLE", label = "Menunggu pintu terbuka...",
   hasHuman = false, isFake = false, visibleAt = 0, lockAt = 0,
   interceptAt = nil, fallAt = nil, impossibleRescue = false, impossibleReason = "",
   miracleRescueActive = false, miracleCounted = false,
-  waitUntil = 0, specWait = 0, cueAt = 0.18, dangerAt = 4.5,
+  waitUntil = 0, specWait = 0, cueAt = 0.14, dangerAt = 4.5,
   toolHoldUntil = 0, toolUsed = false, firstTry = 0, closeSent = 0,
   counted = false, impostorDone = false, resolved = false,
 }
@@ -308,7 +357,7 @@ local SpinState = {
   pickedThisOpen = false, lastChoiceName = "",
 }
 local ToolState = {
-  phase = "IDLE", -- "IDLE" | "AIMING" | "HIT"
+  phase = "IDLE",
   aimSlot = 0,
   aimStart = 0,
   inAimMode = false,
@@ -378,31 +427,44 @@ local INSIDE_SLOTS = {
   [1] = { 3 }, [2] = { 2, 4 }, [3] = { 2, 3, 4 }, [4] = { 1, 2, 4, 5 }, [5] = { 1, 2, 3, 4, 5 },
 }
 
--- 4. CLOCK PRESISI (-30s..+60s) & ANALISIS LANTAI + IMPOSSIBLE RESCUE DETECTOR
-local function pickClock(refAt)
-  if type(refAt) ~= "number" or refAt <= 0 then return nil end
-  local fns = {}
+-- 4. SERVER CLOCK AKURAT (BEBAS DARI SELISIH JAM LOKAL HP / TICK!)
+local function getServerNow()
   if type(Live.nowFn) == "function" then
-    table.insert(fns, function() local ok, v = pcall(Live.nowFn); return ok and v or nil end)
+    local ok, v = pcall(Live.nowFn)
+    if ok and type(v) == "number" then return v end
   end
-  if type(Clock30) == "table" and type(Clock30.now) == "function" then
-    table.insert(fns, function() local ok, v = pcall(Clock30.now); return ok and v or nil end)
-  end
-  table.insert(fns, function() local ok, v = pcall(Workspace.GetServerTimeNow, Workspace); return ok and v or nil end)
-  table.insert(fns, tick)
-  table.insert(fns, os.clock)
-
-  local best, bestDiff = nil, math.huge
-  for _, fn in ipairs(fns) do
-    local v = fn()
-    if type(v) == "number" then
-      local d = v - refAt
-      if d >= -30.0 and d <= 60.0 and math.abs(d) < bestDiff then
-        bestDiff, best = math.abs(d), fn
-      end
+  if type(Clock30) == "table" then
+    if type(Clock30.now) == "function" then
+      local ok, v = pcall(Clock30.now)
+      if ok and type(v) == "number" then return v end
+    end
+    if Clock30.space and type(Clock30.space.GetServerTimeNow) == "function" then
+      local ok, v = pcall(Clock30.space.GetServerTimeNow, Clock30.space)
+      if ok and type(v) == "number" then return v end
     end
   end
-  return best
+  local okW, sv = pcall(Workspace.GetServerTimeNow, Workspace)
+  if okW and type(sv) == "number" then return sv end
+  return os.clock()
+end
+
+local function pickClock(refAt)
+  if type(refAt) ~= "number" or refAt <= 0 then return nil end
+  -- Prioritas mutlak: Server Clock resmi game (tidak pernah terpengaruh jam HP yang telat 1-3 detik!)
+  local sv = getServerNow()
+  if type(sv) == "number" and math.abs(sv - refAt) < 120 then
+    return getServerNow
+  end
+  -- Fallback hanya jika refAt memakai basis os.clock lokal
+  local oc = os.clock()
+  if math.abs(oc - refAt) < 120 then
+    return os.clock
+  end
+  local tk = tick()
+  if math.abs(tk - refAt) < 120 then
+    return tick
+  end
+  return getServerNow
 end
 
 local function resetToolFloorState()
@@ -422,7 +484,17 @@ local function resetToolFloorState()
   table.clear(ToolState.rejectedSlots)
 end
 
+local function markCurrentResolved()
+  if RS.scene ~= nil then
+    ResolvedScenes[RS.scene] = true
+  end
+  RS.resolved = true
+end
+
 local function resetFloor()
+  if RS.scene ~= nil then
+    ResolvedScenes[RS.scene] = true
+  end
   RS.scene, RS.token, RS.action = nil, nil, "IDLE"
   RS.hasHuman, RS.isFake, RS.lockAt = false, false, 0
   RS.visibleAt, RS.interceptAt, RS.fallAt = 0, nil, nil
@@ -457,18 +529,21 @@ local function inspectAct1225(sc)
   local info = lookupActInfo(Acts1225, key25)
     or lookupActInfo(Acts1232, key32)
     or lookupActInfo(Acts1232, key25)
-  if type(info) ~= "table" then return nil, false, 0, nil, false end
+  if type(info) ~= "table" then return nil, false, 0, nil end
 
   local mf = rawget(info, "monster")
   local mid = type(mf) == "table" and mf.id or mf
   if type(mid) ~= "string" or mid == "" then mid = nil end
 
   local isCalm = (info.calm == true) or (mid == nil and sc.kind ~= "threat" and sc.kind ~= "chase")
-  local fps = (type(info.fps) == "number" and info.fps > 0) and info.fps or 24
+  local fps = (type(info.fps) == "number" and info.fps > 0) and info.fps or 30
   local boardSec = (type(info.board) == "number" and info.board > 0) and (info.board / fps) or 0
   local hitSec = (type(info.hitFrame) == "number" and info.hitFrame > 0) and (info.hitFrame / fps) or nil
-  local hasExplicitVictim = (rawget(sc, "victim") ~= nil) or (info.rescue == true)
-  return mid, isCalm, boardSec, hitSec, hasExplicitVictim
+  if boardSec <= 0 and type(info.inside) == "number" and info.inside > 0 then
+    local inSec = info.inside / fps
+    if not hitSec or inSec < hitSec then hitSec = inSec end
+  end
+  return mid, isCalm, boardSec, hitSec
 end
 
 local function getStepOver(sc, entry)
@@ -479,19 +554,14 @@ local function getStepOver(sc, entry)
   return 0
 end
 
-local IGNORE_SUBKEYS = {
-  pursuer = true, run1225 = true, rush1225 = true, inside1235 = true,
-  inside1225 = true, chase1230 = true, grip = true, door1224 = true,
-  meal1229 = true, pattern = true,
-}
-
 local function isMonsterEntry(t)
   if type(t) ~= "table" then return false end
-  if t.fake or t.fake1225 or t.bad or t.lie or t.disguise or t.monster then return true end
+  if t.fake or t.fake1225 or t.bad or t.lie or t.disguise or t.monster or t.bait1227 then return true end
   local cid = t.id or t.guest or t.cast
   return type(cid) == "string" and string.sub(cid, 1, 1) == "M"
 end
 
+-- DETEKSI JADWAL WARGA PRESISI (Sesuai Ring31.waits resmi game: TIDAK PERNAH tertipu sc.enter milik anomali!)
 local function scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
   if isPureFake then return false, 0 end
   local hasHuman, maxB = false, 0
@@ -503,20 +573,18 @@ local function scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
     end
   end
 
-  local function checkEntry(entry)
+  local function checkPassengerEntry(entry)
     if type(entry) ~= "table" or isMonsterEntry(entry) then return end
-    local b, s, e = entry.boarded, entry.safe, entry.enter
+    local b, s = entry.boarded, entry.safe
     if type(b) == "number" and b > 0 then
       if not (sc.fake1225 and type(in25) == "number" and b >= in25 - 0.3) then
         addTime(b)
         if type(s) == "number" and s > b and s < (dAt - 0.08) then addTime(s) end
         addTime(getStepOver(sc, entry))
       end
-    elseif type(s) == "number" and s > 0 and s < (dAt - 0.08) then
+    elseif sc.kind ~= "threat" and type(s) == "number" and s > 0 and s < (dAt - 0.08) then
       addTime(s)
       addTime(getStepOver(sc, entry))
-    elseif type(e) == "number" and e > 0 and e < (dAt - 0.15) and entry.guest ~= nil then
-      addTime(e + 0.35)
     end
   end
 
@@ -524,15 +592,16 @@ local function scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
     or (type(sc.procession) == "table" and #sc.procession > 0)
 
   if type(sc.arrivals) == "table" then
-    for _, a in ipairs(sc.arrivals) do checkEntry(a) end
+    for _, a in ipairs(sc.arrivals) do checkPassengerEntry(a) end
   end
   if type(sc.procession) == "table" then
     for _, p in ipairs(sc.procession) do
-      if type(p) == "table" then checkEntry(p) end
+      if type(p) == "table" then checkPassengerEntry(p) end
     end
   end
 
-  if sc.guest ~= nil and not sc.interceptAt then
+  -- Penumpang tunggal: WAJIB punya boarded > 0 (atau safe > 0 di lantai non-threat), bukan sc.enter milik monster!
+  if not hasArrivals and sc.guest ~= nil and not sc.fake1225 and not sc.bait1227 and not sc.lie and not sc.disguise and not sc.decoy1225 and not sc.interceptAt then
     local cid = type(sc.guest) == "table" and sc.guest.id or sc.guest
     if type(cid) ~= "string" or string.sub(cid, 1, 1) ~= "M" then
       if type(sc.boarded) == "number" and sc.boarded > 0 then
@@ -541,30 +610,19 @@ local function scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
           addTime(sc.safe)
         end
         addTime(getStepOver(sc, sc))
-      elseif type(sc.safe) == "number" and sc.safe > 0 and sc.safe < (dAt - 0.08) then
+      elseif sc.kind ~= "threat" and type(sc.safe) == "number" and sc.safe > 0 and sc.safe < (dAt - 0.08) then
         addTime(sc.safe)
-      elseif type(sc.enter) == "number" and sc.enter > 0 and sc.enter < (dAt - 0.15) then
-        addTime(sc.enter + 0.35)
       end
     end
   end
 
   if type(actBoardSec) == "number" and actBoardSec > 0 then
-    addTime(actBoardSec + 0.22)
+    addTime(actBoardSec + 0.20)
   end
 
-  for k, v in pairs(sc) do
-    if type(k) == "string" and not IGNORE_SUBKEYS[k] and k ~= "arrivals" and k ~= "procession" and type(v) == "table" then
-      checkEntry(v)
-      for k2, v2 in pairs(v) do
-        if (type(k2) == "number" or (type(k2) == "string" and not IGNORE_SUBKEYS[k2])) and type(v2) == "table" then
-          checkEntry(v2)
-        end
-      end
-    end
+  if sc.toy30 and type(sc.free1231) == "number" and sc.free1231 > 0 then
+    addTime(sc.free1231)
   end
-
-  if sc.toy30 and type(sc.free1231) == "number" and sc.free1231 > 0 then addTime(sc.free1231) end
   if hasHuman and type(sc.delayedEntry) == "number" and sc.delayedEntry > maxB and sc.delayedEntry < (dAt - 0.12) then
     addTime(sc.delayedEntry)
   end
@@ -594,7 +652,7 @@ local function scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
   return hasHuman, maxB
 end
 
-local function checkImpossibleRescue(sc, isThreat, isPureFake, hasHuman, maxB, dAt, actHasVictim)
+local function checkImpossibleRescue(sc, isThreat, isPureFake, hasHuman, maxB, dAt)
   if not isThreat or isPureFake then return false, "" end
   if type(sc.interceptAt) == "number" or sc.special == "intercept" then
     return true, "Warga Dicegat"
@@ -602,11 +660,8 @@ local function checkImpossibleRescue(sc, isThreat, isPureFake, hasHuman, maxB, d
   if sc.meal1229 ~= nil and sc.meal1229 ~= false then
     return true, "Warga Dimakan"
   end
-  if sc.toy30 ~= nil and sc.toy30 ~= false then
+  if sc.toy30 ~= nil and sc.toy30 ~= false and (hasHuman or sc.guest ~= nil or sc.free1231 ~= nil) then
     return true, "Warga Toy30"
-  end
-  if actHasVictim then
-    return true, "Korban Act"
   end
   if hasHuman and maxB > 0 then
     if (dAt - maxB) < 0.50 then
@@ -638,14 +693,13 @@ local function analyze(pkt, src)
     if pktLock > 0 and RS.lockAt <= 0 then
       RS.lockAt = pktLock
       if (RS.action == "THREAT" or RS.action == "CHASE") and pktLock < RS.dangerAt then
-        RS.waitUntil = math.max(RS.waitUntil, math.min(pktLock + 0.03, math.max(pktLock, RS.dangerAt - 0.10)))
+        RS.waitUntil = math.max(RS.waitUntil, math.min(pktLock + 0.02, math.max(pktLock, RS.dangerAt - 0.10)))
       end
     end
     return true
   end
-  if Seen[sc] then return false end
+  if ResolvedScenes[sc] then return false end
 
-  Seen[sc] = true
   Stats.floors = Stats.floors + 1
   RS.scene = sc
   RS.token = pktTok or rawget(sc, "token")
@@ -655,6 +709,7 @@ local function analyze(pkt, src)
   RS.resolved, RS.counted, RS.impostorDone, RS.toolUsed = false, false, false, false
   RS.miracleRescueActive, RS.miracleCounted = false, false
   RS.toolHoldUntil, RS.firstTry, RS.closeSent = 0, 0, 0
+  RS.liveEl = nil
   RS.lockAt = pktLock
   RS.visibleAt = math.max(
     type(sc.roomAt) == "number" and sc.roomAt or 0,
@@ -675,7 +730,7 @@ local function analyze(pkt, src)
 
   local kind = sc.kind
   local in25 = sc.inside1225
-  local actM, actCalm, actBoardSec, actHitSec, actHasVictim = inspectAct1225(sc)
+  local actM, actCalm, actBoardSec, actHitSec = inspectAct1225(sc)
 
   local isGuaranteedSafe = (
       (kind == "rescue" or kind == "safe" or kind == "empty" or kind == "human")
@@ -706,6 +761,7 @@ local function analyze(pkt, src)
   local isThreatKind = (kind == "threat" or kind == nil)
   local isPureFake = isThreatKind and not hasArrivals and (
     (sc.fake1225 and kind == "threat")
+    or (sc.bait1227 ~= nil and sc.bait1227 ~= false)
     or (sc.lie ~= nil and sc.lie ~= false)
     or (sc.disguise ~= nil and sc.disguise ~= false)
     or (sc.decoy1225 ~= nil and sc.decoy1225 ~= false)
@@ -726,7 +782,7 @@ local function analyze(pkt, src)
   if kind == "chase" and not sc.back1236 and not sc.interceptAt then
     hasHuman = true
     if maxB <= 0 then
-      maxB = (type(sc.enter) == "number" and sc.enter > 0 and (sc.enter + 0.35)) or math.max(0.8, dAt - 0.65)
+      maxB = (type(sc.boarded) == "number" and sc.boarded > 0 and sc.boarded) or math.max(0.8, dAt - 0.65)
     end
   end
 
@@ -740,22 +796,22 @@ local function analyze(pkt, src)
     or sc.run1225 ~= nil or sc.rush1225 ~= nil
     or sc.door1224 ~= nil or sc.back1236 == true
 
-  RS.impossibleRescue, RS.impossibleReason = checkImpossibleRescue(sc, isThreat, isPureFake, hasHuman, maxB, dAt, actHasVictim)
+  RS.impossibleRescue, RS.impossibleReason = checkImpossibleRescue(sc, isThreat, isPureFake, hasHuman, maxB, dAt)
 
   local spWait = 0
   if hasHuman and type(sc.interceptAt) == "number" and sc.interceptAt > 0 then
     spWait = math.max(spWait, sc.interceptAt + 0.14)
   end
-  if type(sc.free1231) == "number" and sc.free1231 > 0 and sc.free1231 < dAt - 0.15 then
+  if hasHuman and type(sc.free1231) == "number" and sc.free1231 > 0 and sc.free1231 < dAt - 0.15 then
     spWait = math.max(spWait, sc.free1231 + 0.12)
   end
   RS.specWait = spWait
 
-  local cue = (type(sc.sees1225) == "number" and sc.sees1225 > 0 and (sc.sees1225 + 0.14))
-    or (type(sc.sees) == "number" and sc.sees > 0 and (sc.sees + 0.14))
-    or (type(sc.reveal1225) == "number" and sc.reveal1225 > 0 and (sc.reveal1225 + 0.12))
-    or math.min(0.48, dAt * 0.30)
-  RS.cueAt = math.clamp(cue, 0.18, math.max(0.20, dAt - 0.60))
+  local cue = (type(sc.sees1225) == "number" and sc.sees1225 > 0 and (sc.sees1225 + 0.12))
+    or (type(sc.sees) == "number" and sc.sees > 0 and (sc.sees + 0.12))
+    or (type(sc.reveal1225) == "number" and sc.reveal1225 > 0 and (sc.reveal1225 + 0.10))
+    or math.min(0.45, dAt * 0.28)
+  RS.cueAt = math.clamp(cue, 0.15, math.max(0.18, dAt - 0.60))
 
   local mLabel = CastNames[mId] or mId or (isPureFake and "Mimic/Penyamaran") or "Anomali"
   RS.hasHuman, RS.isFake = hasHuman, isPureFake
@@ -763,25 +819,25 @@ local function analyze(pkt, src)
   if hasHuman and isThreat then
     RS.action = "CHASE"
     local gap = math.max(0, dAt - maxB)
-    local pad = math.clamp(gap * 0.48, 0.24, 0.48)
+    local pad = math.clamp(gap * 0.45, 0.20, 0.44)
     local target = math.min(maxB + pad, dAt - 0.20)
-    if target < maxB + 0.14 then
-      target = math.min(maxB + 0.14, dAt - 0.12)
+    if target < maxB + 0.12 then
+      target = math.min(maxB + 0.12, dAt - 0.12)
     end
     RS.waitUntil = math.max(target, spWait)
     if RS.lockAt > 0 and RS.lockAt < dAt then
-      RS.waitUntil = math.max(RS.waitUntil, math.min(RS.lockAt + 0.03, math.max(RS.lockAt, dAt - 0.10)))
+      RS.waitUntil = math.max(RS.waitUntil, math.min(RS.lockAt + 0.02, math.max(RS.lockAt, dAt - 0.10)))
     end
     RS.label = string.format("Tunggu warga (%.2fs) -> Tutup (%s)", RS.waitUntil, tostring(mLabel))
   elseif isThreat then
     RS.action, RS.waitUntil = "THREAT", spWait
     if RS.lockAt > 0 and RS.lockAt < dAt then
-      RS.waitUntil = math.max(RS.waitUntil, math.min(RS.lockAt + 0.03, math.max(RS.lockAt, dAt - 0.10)))
+      RS.waitUntil = math.max(RS.waitUntil, math.min(RS.lockAt + 0.02, math.max(RS.lockAt, dAt - 0.10)))
     end
     if RS.impossibleRescue then
-      RS.label = "MUSTAHIL (" .. RS.impossibleReason .. ") -> Bidik Tool! [" .. tostring(mLabel) .. "]"
+      RS.label = "MUSTAHIL (" .. RS.impossibleReason .. ") -> Tool! [" .. tostring(mLabel) .. "]"
     else
-      RS.label = "Tutup Instan! " .. tostring(mLabel) .. " [" .. tostring(src) .. "]"
+      RS.label = "Tutup 0ms! " .. tostring(mLabel) .. " [" .. tostring(src) .. "]"
     end
   else
     RS.action, RS.waitUntil = "SAFE", 0
@@ -793,17 +849,15 @@ local function analyze(pkt, src)
 end
 
 local function getElapsed()
-  if RS.liveEl ~= nil and (os.clock() - RS.liveStamp) < 0.25 then
+  if RS.liveEl ~= nil and (os.clock() - RS.liveStamp) < 0.20 then
     return RS.liveEl + (os.clock() - RS.liveStamp)
   end
-  if RS.at > 0 and not RS.clockFn then
-    RS.clockFn = pickClock(RS.at)
-  end
-  if RS.clockFn and RS.at > 0 then
-    local v = RS.clockFn()
+  if RS.at > 0 then
+    if not RS.clockFn then RS.clockFn = pickClock(RS.at) end
+    local v = RS.clockFn and RS.clockFn() or getServerNow()
     if type(v) == "number" then
       local el = v - RS.at
-      if el >= -1.0 and el < 40 then return el end
+      if el >= -1.5 and el < 45 then return el end
     end
   end
   if Door.open and Door.openedAt > 0 then
@@ -812,7 +866,63 @@ local function getElapsed()
   return 0
 end
 
--- 5. HOOK MODUL CTE + DEEP HOOK THINGS1231 (_AIM, SPOT, SHOOT, MIRACLE, REFUSE, GONE, AJAR)
+local function tryPromotePending()
+  if not PendingPacket then return end
+  local pSc = rawget(PendingPacket, "scene")
+  if type(pSc) ~= "table" or ResolvedScenes[pSc] then
+    PendingPacket = nil
+    return
+  end
+  if RS.scene == pSc then
+    analyze(PendingPacket, "NetSync")
+    PendingPacket = nil
+    return
+  end
+  local pAt = tonumber(rawget(PendingPacket, "at")) or 0
+  local svNow = getServerNow()
+  local nextOpeningNow = (pAt > 0) and (svNow >= pAt - 0.56) and (svNow <= pAt + 12.0)
+
+  if RS.scene == nil or RS.resolved or not Door.open or (Door.closing and nextOpeningNow) or (nextOpeningNow and getElapsed() > (RS.dangerAt + 0.5)) then
+    if RS.scene ~= nil and RS.scene ~= pSc then
+      markCurrentResolved()
+      resetFloor()
+    end
+    analyze(PendingPacket, "Net0ms")
+    PendingPacket = nil
+  end
+end
+
+-- 5. LISTENER PACKET LANGSUNG (0ms DI SEMUA EXECUTOR) + HOOK MODUL CTE + ANTI-LAG HOOKS
+if Channel and Channel:IsA("RemoteEvent") then
+  table.insert(Conns, Channel.OnClientEvent:Connect(function(a, b, c)
+    if not Alive then return end
+    pcall(function()
+      local pkt = nil
+      if type(a) == "table" and type(rawget(a, "scene")) == "table" then
+        pkt = a
+      elseif type(b) == "table" and type(rawget(b, "scene")) == "table" then
+        pkt = b
+      elseif type(c) == "table" and type(rawget(c, "scene")) == "table" then
+        pkt = c
+      end
+      if pkt then
+        PendingPacket = pkt
+        tryPromotePending()
+        return
+      end
+      -- Deteksi paket verdict / hasil lantai agar lantai lama langsung siap diganti
+      local resTbl = (type(b) == "table" and b) or (type(a) == "table" and a) or nil
+      if resTbl and rawget(resTbl, "outcome") ~= nil then
+        local tok = rawget(resTbl, "token")
+        if RS.scene ~= nil and (tok == nil or RS.token == nil or tok == RS.token) and RS.action ~= "INSIDE" then
+          markCurrentResolved()
+          tryPromotePending()
+        end
+      end
+    end)
+  end))
+end
+
 local function hookMethod(modName, methodName, wrapper)
   local mod = safeRequire(modName)
   if type(mod) ~= "table" then return end
@@ -822,6 +932,24 @@ local function hookMethod(modName, methodName, wrapper)
     table.insert(Restorers, function() pcall(function() mod[methodName] = orig end) end)
   end
 end
+
+-- Hook Anti-Lag Engine Bawaan Game: Skin1225.still() + Shadow.update()
+hookMethod("Skin1225", "still", function(orig)
+  return function(...)
+    if Alive and Cfg.antiLag then return true end
+    return orig(...)
+  end
+end)
+
+hookMethod("Shadow", "update", function(orig)
+  return function(self, sc, ...)
+    if Alive and Cfg.antiLag and (type(sc) ~= "table" or sc.special ~= "shadow") then
+      pcall(function() self:clear() end)
+      return
+    end
+    return orig(self, sc, ...)
+  end
+end)
 
 hookMethod("Ring31", "update", function(orig)
   return function(self, el, sc, isOpen, showPlate, hintMode, ...)
@@ -879,6 +1007,9 @@ hookMethod("Inside1235", "update", function(orig)
   return function(self, now, ...)
     pcall(function()
       Live.inside = self
+      if type(self) == "table" and type(self.d) == "table" and type(self.d.now) == "function" then
+        Live.nowFn = self.d.now
+      end
       if type(self) == "table" and type(self.q) == "table" and not (RS.scene and RS.scene.inside1235 == self.q) then
         local sc = InsideScenes[self.q] or { kind = "threat", inside1235 = self.q }
         InsideScenes[self.q] = sc
@@ -905,7 +1036,11 @@ for _, mName in ipairs({ "start", "begin", "floor", "enter", "arrive", "update",
     return function(self, a, ...)
       pcall(function()
         Live.radio = self
-        if type(a) == "table" and type(a.scene) == "table" then analyze(a, "Radio") end
+        if type(a) == "table" and type(a.scene) == "table" then
+          analyze(a, "Radio")
+        elseif type(self) == "table" and type(self.startPacket) == "table" then
+          PendingPacket = PendingPacket or self.startPacket
+        end
       end)
       return orig(self, a, ...)
     end
@@ -995,7 +1130,7 @@ for _, hitName in ipairs({ "_effect", "toy", "miracle" }) do
   end)
 end
 
--- 6. CACHE CABIN, HELPERS KLIK/AIM, & STATUS LIVE THINGS1231
+-- 6. CACHE CABIN, MODUL ANTI-LAG AMAN, & HELPERS KLIK
 local CachedCabin = nil
 local function getCabin()
   if CachedCabin and CachedCabin.Parent then return CachedCabin end
@@ -1014,6 +1149,154 @@ local function getLandingWorld(cab)
   return world, op
 end
 
+local function optimizeInstance3D(inst)
+  if not Cfg.antiLag or not inst then return end
+  if inst:IsA("BasePart") then
+    if SavedLag.parts[inst] == nil then SavedLag.parts[inst] = inst.CastShadow end
+    inst.CastShadow = false
+  elseif inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam")
+    or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Sparkles") then
+    if SavedLag.fx[inst] == nil then SavedLag.fx[inst] = inst.Enabled end
+    inst.Enabled = false
+  end
+end
+
+local function stripCabinCosmetics(cab, enableLagFix)
+  if not cab then return end
+  if not enableLagFix then
+    for uiObj, vis in pairs(SavedLag.ui) do
+      pcall(function() if uiObj and uiObj.Parent then uiObj.Visible = vis end end)
+    end
+    return
+  end
+
+  local function hideUi(obj)
+    if obj and obj:IsA("GuiObject") then
+      if SavedLag.ui[obj] == nil then SavedLag.ui[obj] = obj.Visible end
+      obj.Visible = false
+    end
+  end
+
+  local c1 = cab:FindFirstChild("Cabin")
+  if c1 then
+    hideUi(c1:FindFirstChild("LensFracture"))
+    local fl = c1:FindFirstChild("Floor")
+    if fl then
+      for _, ch in ipairs(fl:GetChildren()) do
+        if ch.Name == "ScanLine" then hideUi(ch) end
+      end
+    end
+    local sb = c1:FindFirstChild("ServiceBay")
+    if sb then
+      hideUi(sb:FindFirstChild("Reflection"))
+      hideUi(sb:FindFirstChild("LightSpill"))
+    end
+    local op = c1:FindFirstChild("Opening")
+    local ld = op and op:FindFirstChild("Landing")
+    local wd = ld and ld:FindFirstChild("World")
+    if wd then
+      hideUi(wd:FindFirstChild("MechanicalEcho"))
+      local m02 = wd:FindFirstChild("M02Floor")
+      if m02 and not (RS.scene and RS.scene.special == "shadow") then
+        m02.Visible = false
+      end
+    end
+  end
+
+  local hud = cab:FindFirstChild("Hud")
+  local fs = hud and hud:FindFirstChild("FathersSignal")
+  if fs then
+    for _, ch in ipairs(fs:GetChildren()) do
+      if ch.Name == "Wave" then hideUi(ch) end
+    end
+  end
+end
+
+local Lobby3dHidden = false
+local function syncInRide3DCulling(cab)
+  local hud = cab and cab:FindFirstChild("Hud")
+  local hCab = hud and hud:FindFirstChild("Cabin")
+  local inRideNow = Cfg.antiLag and (hCab ~= nil and hCab.Visible == true)
+  if inRideNow == Lobby3dHidden then return end
+  Lobby3dHidden = inRideNow
+
+  if inRideNow then
+    for _, folderName in ipairs({ "NightExchange", "HallMood", "HallLeaders" }) do
+      local f = Workspace:FindFirstChild(folderName)
+      if f then
+        for _, d in ipairs(f:GetDescendants()) do
+          if d:IsA("BasePart") then
+            if SavedLag.lobby3d[d] == nil then SavedLag.lobby3d[d] = d.LocalTransparencyModifier end
+            d.LocalTransparencyModifier = 1
+          elseif d:IsA("Light") or d:IsA("SurfaceGui") or d:IsA("BillboardGui") then
+            if SavedLag.fx[d] == nil then SavedLag.fx[d] = d.Enabled end
+            d.Enabled = false
+          end
+        end
+      end
+    end
+  else
+    for part, tr in pairs(SavedLag.lobby3d) do
+      pcall(function() if part and part.Parent then part.LocalTransparencyModifier = tr end end)
+    end
+    if Cfg.antiLag then
+      for fxObj, en in pairs(SavedLag.fx) do
+        if fxObj and fxObj.Parent and (fxObj:IsA("Light") or fxObj:IsA("SurfaceGui") or fxObj:IsA("BillboardGui")) then
+          pcall(function() fxObj.Enabled = en end)
+        end
+      end
+    end
+  end
+end
+
+applyAntiLag = function(enabled)
+  if not enabled then
+    Lobby3dHidden = false
+    restoreAntiLagAll()
+    return
+  end
+
+  pcall(function()
+    if not SavedLag.lighting then
+      SavedLag.lighting = {
+        GlobalShadows = Lighting.GlobalShadows,
+        Diffuse = Lighting.EnvironmentDiffuseScale,
+        Specular = Lighting.EnvironmentSpecularScale,
+      }
+    end
+    Lighting.GlobalShadows = false
+    Lighting.EnvironmentDiffuseScale = 0
+    Lighting.EnvironmentSpecularScale = 0
+    for _, eff in ipairs(Lighting:GetChildren()) do
+      if eff:IsA("PostEffect") then
+        if SavedLag.fx[eff] == nil then SavedLag.fx[eff] = eff.Enabled end
+        eff.Enabled = false
+      end
+    end
+  end)
+
+  pcall(function()
+    settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+  end)
+
+  task.defer(function()
+    if not Alive or not Cfg.antiLag then return end
+    local list = Workspace:GetDescendants()
+    for i = 1, #list do
+      if not Alive or not Cfg.antiLag then return end
+      pcall(optimizeInstance3D, list[i])
+      if i % 250 == 0 then task.wait() end
+    end
+    stripCabinCosmetics(getCabin(), true)
+  end)
+end
+
+table.insert(Conns, Workspace.DescendantAdded:Connect(function(inst)
+  if Alive and Cfg.antiLag then pcall(optimizeInstance3D, inst) end
+end))
+
+if Cfg.antiLag then pcall(applyAntiLag, true) end
+
 local function isThingsFlag(fnName)
   local th = Live.things
   if type(th) ~= "table" or type(th[fnName]) ~= "function" then return false end
@@ -1027,7 +1310,7 @@ local function isThingsFlag(fnName)
 end
 
 local function isThingsBusy(cab)
-  if ToolState.phase == "AIMING" and (os.clock() - ToolState.aimStart) < 1.28 then return true end
+  if ToolState.phase == "AIMING" and (os.clock() - ToolState.aimStart) < 1.25 then return true end
   if isThingsFlag("busy") then return true end
   local world, op = getLandingWorld(cab)
   if op then
@@ -1060,10 +1343,11 @@ local function isMonsterGoneByTool()
   return isThingsFlag("gone")
 end
 
-local function scanGcForRide(leftDoor)
+-- GC Scan ringan: hanya jalan SEKALI saat awal inject (atau darurat jika belum ada paket sama sekali), TIDAK tiap lantai!
+local function scanGcObjects(leftDoor)
   if type(getgc) ~= "function" then return end
   local nowC = os.clock()
-  if nowC - Door.lastGc < 0.7 then return end
+  if nowC - Door.lastGc < 2.5 then return end
   Door.lastGc = nowC
   local ok, list = pcall(getgc, true)
   if not ok or type(list) ~= "table" then return end
@@ -1075,6 +1359,8 @@ local function scanGcForRide(leftDoor)
         local atV = type(rawget(t, "at")) == "number" and rawget(t, "at") or 0
         local score = (rawget(t, "verdict") == nil and 1e12 or 0) + atV
         if score > bestScore then bestScore, bestRide = score, t end
+      elseif rawget(t, "close") ~= nil and type(rawget(t, "send")) == "function" and rawget(t, "ride") ~= nil then
+        Live.hud = t
       elseif rawget(t, "q") ~= nil and type(rawget(t, "tap")) == "function" and rawget(t, "box") ~= nil then
         Live.inside = t
       elseif rawget(t, "arm") ~= nil and type(rawget(t, "heard")) == "function" then
@@ -1086,32 +1372,44 @@ local function scanGcForRide(leftDoor)
       end
     end
   end
-  if bestRide then Live.ride = bestRide; analyze(bestRide, "GC") end
+  if bestRide and RS.scene == nil then
+    Live.ride = bestRide
+    analyze(bestRide, "GC")
+  end
 end
+
+task.defer(function()
+  task.wait(0.25)
+  if Alive and not Door.didInitGc then
+    Door.didInitGc = true
+    pcall(scanGcObjects, nil)
+  end
+end)
 
 local function fireBtn(btn)
   if not btn or not btn:IsA("GuiButton") then return false end
   local okAny = false
+  if type(firesignal) == "function" then
+    if pcall(firesignal, btn.Activated) then okAny = true end
+    pcall(firesignal, btn.MouseButton1Click)
+    pcall(firesignal, btn.MouseButton1Down)
+  end
   if type(getconnections) == "function" then
-    for _, sig in ipairs({ btn.Activated, btn.MouseButton1Click }) do
+    for _, sig in ipairs({ btn.Activated, btn.MouseButton1Click, btn.MouseButton1Down }) do
       local ok, list = pcall(getconnections, sig)
       if ok and type(list) == "table" then
         for _, c in ipairs(list) do
           if c.Enabled ~= false then
-            if type(c.Fire) == "function" then
-              if pcall(c.Fire, c) then okAny = true end
-            elseif type(c.Function) == "function" then
+            if type(c.Function) == "function" then
               task.spawn(c.Function)
               okAny = true
+            elseif type(c.Fire) == "function" then
+              if pcall(c.Fire, c) then okAny = true end
             end
           end
         end
       end
     end
-  end
-  if not okAny and type(firesignal) == "function" then
-    if pcall(firesignal, btn.Activated) then okAny = true end
-    pcall(firesignal, btn.MouseButton1Click)
   end
   return okAny
 end
@@ -1124,7 +1422,7 @@ local function tapScreenGuiPoint(ux, uy)
   pcall(function()
     VirtualInputManager:SendMouseMoveEvent(cx, cy, game)
     VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-    task.delay(0.028, function()
+    task.delay(0.024, function()
       pcall(function() VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1) end)
     end)
   end)
@@ -1148,12 +1446,12 @@ local function getDoorState(cab)
   local ratio = math.clamp(-ld.Position.X.Offset / 174, 0, 1)
   local delta = ratio - Door.prevRatio
   Door.prevRatio = ratio
-  local closingMotion = (delta < -0.018 and ratio < 0.94)
+  local closingMotion = (delta < -0.015 and ratio < 0.94)
   local rideClosing = (Live.ride and Live.ride.scene == RS.scene and Live.ride.closing ~= nil) or false
   return ratio, (closingMotion or rideClosing), ld
 end
 
--- 7. 6-LAPIS PENJAGA WARGA REAL-TIME + MIRACLE RESCUE HOLD + TUTUP INSTAN
+-- 7. 6-LAPIS PENJAGA WARGA + MIRACLE HOLD + MULTI-CHANNEL 0ms CLOSE
 local HUMAN_SPRITES  = { "Guest1", "Guest2", "Guest3", "Toy30Man1", "Toy30Man2", "Toy30Man3", "Toy30Man4", "Toy30Man5" }
 local HUMAN_CONTACTS = { "Guest1Contact", "Guest2Contact", "Guest3Contact" }
 local RING_SAMPLE    = { "Dot1", "Dot8", "Dot16", "Dot24", "Dot32", "Dot40" }
@@ -1187,7 +1485,7 @@ local function isWargaStillBoarding(cab, el)
 
   local monsterGone = isMonsterGoneByTool()
 
-  -- Jalur Cepat Anomali Murni: langsung izinkan tutup tanpa tertahan ikon Wait / sprite penyamaran
+  -- JALUR KILAT ANOMALI MURNI: 0ms langsung tutup tanpa tertahan ikon/sprite apa pun!
   if RS.action == "THREAT" and not RS.hasHuman and not RS.miracleRescueActive and not monsterGone then
     return false
   end
@@ -1262,33 +1560,44 @@ local function isWargaStillBoarding(cab, el)
   return false
 end
 
-local function triggerClose(cab)
+-- MULTI-CHANNEL SLAM: semua jalur ditembak paralel tanpa diblok false-positive `done = true`!
+local function triggerClose(cab, el)
   local nowC = os.clock()
-  if nowC - RS.closeSent < 0.10 then return end
+  if nowC - RS.closeSent < 0.045 then return end
   RS.closeSent = nowC
-  local done = false
+
   local hud = cab and cab:FindFirstChild("Hud")
   local hCab = hud and hud:FindFirstChild("Cabin")
   local btn = hCab and hCab:FindFirstChild("Close")
-  local btnReady = btn and btn.Visible and btn.Active
 
-  if btnReady and fireBtn(btn) then done = true end
-  if btnReady and not done and tapGuiCenter(btn) then done = true end
-  if not done and Live.hud and type(Live.hud.send) == "function" then
-    if pcall(Live.hud.send, "close") then done = true end
+  -- 1. Jalur fungsi internal HUD game
+  if Live.hud and type(Live.hud.send) == "function" then
+    pcall(Live.hud.send, "close")
   end
-  if not done and btn and fireBtn(btn) then done = true end
-  if not done and btn and tapGuiCenter(btn) then done = true end
 
+  -- 2. Jalur sinyal tombol UI Close
+  if btn and btn.Visible then
+    fireBtn(btn)
+  end
+
+  -- 3. Jalur paket langsung ke Server RemoteEvent (begitu pintu sudah di titik buka & bebas lock1236)
+  if Channel and el >= math.max(-0.02, RS.lockAt) then
+    pcall(function() Channel:FireServer("close") end)
+  end
+
+  -- 4. Jalur input fisik Spacebar + Tap tombol jika setelah 70ms pintu masih belum mulai menutup
   if VirtualInputManager then
     pcall(function()
       VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-      task.delay(0.025, function()
+      task.delay(0.018, function()
         pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game) end)
       end)
     end)
+    if RS.firstTry > 0 and (nowC - RS.firstTry) >= 0.07 and btn and btn.Visible then
+      tapGuiCenter(btn)
+    end
   end
-  if not done and Channel then pcall(function() Channel:FireServer("close") end) end
+
   if not RS.counted then RS.counted = true; Stats.closed = Stats.closed + 1 end
 end
 
@@ -1305,16 +1614,29 @@ local function isSlotDepleted(slotBtn)
   return false
 end
 
-local function hasReadyItemVisual(slotBtn)
+-- FIX KETAT: Hanya hitung ImageLabel icon item asli (bukan TextLabel angka keybind 1/2/3!)
+local function hasReadyItemIcon(slotBtn)
   for _, desc in ipairs(slotBtn:GetDescendants()) do
-    if desc:IsA("ImageLabel") and desc.Visible and desc.Image ~= "" and desc.ImageTransparency < 0.45 then
-      return true
-    end
-    if desc:IsA("TextLabel") and desc.Visible and desc.Text ~= "" and desc.TextTransparency < 0.45 then
+    if desc:IsA("ImageLabel") and desc.Visible and desc.Image ~= "" and desc.Image ~= "rbxassetid://0"
+      and desc.ImageTransparency < 0.45 and desc.AbsoluteSize.X >= 10 and desc.AbsoluteSize.Y >= 10 then
       return true
     end
   end
   return false
+end
+
+local function isToolSlotUsable(tRoot, idx)
+  if not tRoot or not tRoot.Visible or ToolState.rejectedSlots[idx] then return false end
+  if Live.things and type(Live.things.has) == "function" then
+    local okH, hasIt = pcall(Live.things.has, Live.things, idx)
+    if okH and hasIt == false then return false end
+  end
+  local thing = tRoot:FindFirstChild("Thing" .. idx)
+  if not thing or not thing.Visible or isSlotDepleted(thing) or not hasReadyItemIcon(thing) then
+    return false
+  end
+  local plate = thing:FindFirstChild("Plate")
+  return thing.Active or (plate ~= nil and plate:IsA("GuiButton") and plate.Active)
 end
 
 local function isImgShown(img)
@@ -1353,16 +1675,16 @@ local function isAnomalyReadyToHit(cab, el)
     if isImgShown(world:FindFirstChild("Toy30")) then return true end
     if isImgShown(world:FindFirstChild("Threat")) then return true end
     for i = 1, 8 do
-      if isImgShown(world:FindFirstChild("ActPart" .. i)) and el >= 0.28 then return true end
+      if isImgShown(world:FindFirstChild("ActPart" .. i)) and el >= 0.25 then return true end
     end
   end
-  if RS.interceptAt and el >= math.max(0.22, (RS.fallAt or (RS.interceptAt - 0.28)) - 0.14) then
+  if RS.interceptAt and el >= math.max(0.20, (RS.fallAt or (RS.interceptAt - 0.28)) - 0.14) then
     return true
   end
-  if Cfg.toolMode == 2 and el >= math.max(0.35, RS.visibleAt + 0.16, RS.cueAt) then
+  if Cfg.toolMode == 2 and el >= math.max(0.32, RS.visibleAt + 0.14, RS.cueAt) then
     return true
   end
-  if RS.impossibleRescue and el >= math.max(0.32, RS.visibleAt + 0.12) and el >= (RS.dangerAt * 0.28) then
+  if RS.impossibleRescue and el >= math.max(0.28, RS.visibleAt + 0.10) then
     return true
   end
   return false
@@ -1372,7 +1694,6 @@ local function findAnomalyBullseye(cab)
   local world, op = getLandingWorld(cab)
   if not world then return nil, nil end
 
-  -- Prioritas 1: Ring1231 yang ditempatkan game tepat di spot anomali
   local ring = world:FindFirstChild("Ring1231")
   if ring and ring.Visible and ring.AbsoluteSize.X >= 8 then
     local rx, ry = centerOfGui(ring, 0.5)
@@ -1385,7 +1706,6 @@ local function findAnomalyBullseye(cab)
     end
   end
 
-  -- Prioritas 2: Hasil kembalian fungsi asli Things1231.spot
   if (os.clock() - ToolState.spotStamp) < 0.30 and ToolState.spotR1 ~= nil then
     local r1, r2 = ToolState.spotR1, ToolState.spotR2
     local t1 = typeof(r1)
@@ -1411,13 +1731,11 @@ local function findAnomalyBullseye(cab)
     end
   end
 
-  -- Prioritas 3: Monster pencegat warga (CatchMaw / CatchHand)
   local maw = world:FindFirstChild("CatchMaw")
   if isImgShown(maw) then return centerOfGui(maw, 0.5) end
   local hand = world:FindFirstChild("CatchHand")
   if isImgShown(hand) then return centerOfGui(hand, 0.5) end
 
-  -- Prioritas 4: Anomali pemakan warga (Meal1229: Face / Head / Front / Hole)
   local meal = world:FindFirstChild("Meal1229")
   if meal and meal.Visible then
     for _, subName in ipairs({ "Face", "Head", "Front", "Hole" }) do
@@ -1429,15 +1747,12 @@ local function findAnomalyBullseye(cab)
     if meal.AbsoluteSize.X > 8 then return centerOfGui(meal, 0.5) end
   end
 
-  -- Prioritas 5: Anomali Toy30
   local toy30 = world:FindFirstChild("Toy30")
   if isImgShown(toy30) then return centerOfGui(toy30, 0.48) end
 
-  -- Prioritas 6: Monster utama di koridor (Threat - dada/kepala tengah 44%)
   local threat = world:FindFirstChild("Threat")
   if isImgShown(threat) then return centerOfGui(threat, 0.44) end
 
-  -- Prioritas 7: Sprite ActPart dinamis / Afterimage
   for i = 1, 10 do
     local ap = world:FindFirstChild("ActPart" .. i)
     if isImgShown(ap) then return centerOfGui(ap, 0.46) end
@@ -1445,7 +1760,6 @@ local function findAnomalyBullseye(cab)
   local aft = world:FindFirstChild("Afterimage")
   if isImgShown(aft) then return centerOfGui(aft, 0.46) end
 
-  -- Prioritas 8: Tengah bingkai kamera Corner1..4 atau tengah koridor Opening
   local c1, c4 = world:FindFirstChild("Corner1"), world:FindFirstChild("Corner4")
   if c1 and c4 and c1.Visible and c4.Visible then
     local p1 = c1.AbsolutePosition
@@ -1468,7 +1782,6 @@ local function stepAutoTools(cab, el)
 
   local nowC = os.clock()
 
-  -- FASE 2: SEDANG MEMBIDIK -> TEMBAK BULLSEYE HANYA JIKA MODE AIMING AKTIF
   if ToolState.phase == "AIMING" then
     local ty = world and world:FindFirstChild("Toy1231")
     local fl = world and world:FindFirstChild("Flash1231")
@@ -1499,11 +1812,10 @@ local function stepAutoTools(cab, el)
     local reticleVis = (ring and ring.Visible) or (c1 and c1.Visible)
     local isAimingNow = ToolState.inAimMode or reticleVis
 
-    -- Proteksi untuk tool instan (Magnet / Dadu) yang tidak memakai reticle aiming: jangan tap tengah layar!
-    if not isAimingNow and aimElapsed >= 0.16 then
+    if not isAimingNow and aimElapsed >= 0.15 then
       local tRoot = cab:FindFirstChild("Things1231")
       local thing = tRoot and tRoot:FindFirstChild("Thing" .. tostring(ToolState.aimSlot))
-      if not thing or isSlotDepleted(thing) or not hasReadyItemVisual(thing) then
+      if not thing or isSlotDepleted(thing) or not hasReadyItemIcon(thing) then
         ToolState.phase = "HIT"
         RS.toolUsed = true
         RS.toolHoldUntil = nowC + 0.45
@@ -1518,19 +1830,19 @@ local function stepAutoTools(cab, el)
       return
     end
 
-    if aimElapsed > 1.30 then
+    if aimElapsed > 1.15 then
       ToolState.phase = "IDLE"
       ToolState.inAimMode = false
       ToolState.rejectedSlots[ToolState.aimSlot] = true
       return
     end
 
-    if isAimingNow and aimElapsed >= 0.035 and (nowC - ToolState.lastShotAt) >= 0.085 and ToolState.shots < 7 then
+    if isAimingNow and aimElapsed >= 0.03 and (nowC - ToolState.lastShotAt) >= 0.08 and ToolState.shots < 7 then
       local ux, uy = findAnomalyBullseye(cab)
       if ux and uy then
         ToolState.lastShotAt = nowC
         ToolState.shots = ToolState.shots + 1
-        RS.toolHoldUntil = math.max(RS.toolHoldUntil, nowC + 0.45)
+        RS.toolHoldUntil = math.max(RS.toolHoldUntil, nowC + 0.40)
 
         local tapped = tapScreenGuiPoint(ux, uy)
         if (not tapped or (ToolState.shots >= 3 and not ToolState.shootCalled)) and Live.things and type(Live.things.shoot) == "function" then
@@ -1541,52 +1853,50 @@ local function stepAutoTools(cab, el)
     return
   end
 
-  -- FASE 1: CEK APAKAH LANTAI INI PERLU MELEMPAR TOOL
   if RS.action ~= "THREAT" and RS.action ~= "CHASE" then return end
   if Cfg.toolMode == 1 and not RS.impossibleRescue then return end
-  if el > (RS.dangerAt - 0.30) then return end
+  if el > (RS.dangerAt - 0.32) then return end
   if not isAnomalyReadyToHit(cab, el) then return end
-  if (nowC - ToolState.lastPressTry) < 0.16 then return end
+  if (nowC - ToolState.lastPressTry) < 0.14 then return end
 
   local tRoot = cab:FindFirstChild("Things1231")
   if not tRoot or not tRoot.Visible then return end
 
   for step = 0, 2 do
     local idx = ((ToolState.cursor + step - 1) % 3) + 1
-    if not ToolState.rejectedSlots[idx] then
+    if isToolSlotUsable(tRoot, idx) then
       local thing = tRoot:FindFirstChild("Thing" .. idx)
-      if thing and thing.Visible and not isSlotDepleted(thing) and hasReadyItemVisual(thing) then
-        local plate = thing:FindFirstChild("Plate")
-        local guard = tRoot:FindFirstChild("Guard" .. idx)
-        if thing.Active or (plate and plate:IsA("GuiButton") and plate.Active) then
-          ToolState.lastPressTry = nowC
-          ToolState.lastRefused = false
-          ToolState.shootCalled = false
-          ToolState.hitConfirmed = false
-          ToolState.inAimMode = false
+      local plate = thing and thing:FindFirstChild("Plate")
+      local guard = tRoot:FindFirstChild("Guard" .. idx)
 
-          local fired = false
-          if guard and guard:IsA("GuiButton") and guard.Visible and guard.Active then fireBtn(guard) end
-          if plate and plate:IsA("GuiButton") and plate.Active and fireBtn(plate) then fired = true end
-          if thing.Active and fireBtn(thing) then fired = true end
-          if not fired and Live.things and type(Live.things.press) == "function" then
-            if pcall(Live.things.press, Live.things, idx) then fired = true end
-          end
+      ToolState.lastPressTry = nowC
+      ToolState.lastRefused = false
+      ToolState.shootCalled = false
+      ToolState.hitConfirmed = false
+      ToolState.inAimMode = false
 
-          if fired then
-            if ToolState.lastRefused then
-              ToolState.rejectedSlots[idx] = true
-            else
-              ToolState.cursor = (idx % 3) + 1
-              ToolState.phase = "AIMING"
-              ToolState.aimSlot = idx
-              ToolState.aimStart = nowC
-              ToolState.shots = 0
-              RS.toolHoldUntil = nowC + 0.95
-              return
-            end
-          end
+      local fired = false
+      if guard and guard:IsA("GuiButton") and guard.Visible and guard.Active then fireBtn(guard) end
+      if plate and plate:IsA("GuiButton") and plate.Active and fireBtn(plate) then fired = true end
+      if thing and thing.Active and fireBtn(thing) then fired = true end
+      if not fired and Live.things and type(Live.things.press) == "function" then
+        if pcall(Live.things.press, Live.things, idx) then fired = true end
+      end
+
+      if fired then
+        if ToolState.lastRefused then
+          ToolState.rejectedSlots[idx] = true
+        else
+          ToolState.cursor = (idx % 3) + 1
+          ToolState.phase = "AIMING"
+          ToolState.aimSlot = idx
+          ToolState.aimStart = nowC
+          ToolState.shots = 0
+          RS.toolHoldUntil = nowC + 0.85
+          return
         end
+      else
+        ToolState.rejectedSlots[idx] = true
       end
     end
   end
@@ -1759,17 +2069,20 @@ local function handleQTE(cab)
     pVis = (pt and pt.Visible) or (ph and ph.Visible) or false
   end
 
-  if ((hFrame and hFrame.Visible) or (fFrame and fFrame.Visible) or pVis) and (nowC - lastQte >= 0.055) then
+  if ((hFrame and hFrame.Visible) or (fFrame and fFrame.Visible) or pVis) and (nowC - lastQte >= 0.048) then
     lastQte = nowC
     if pVis and pBtn:IsA("GuiButton") then fireBtn(pBtn) end
     local hud = cab:FindFirstChild("Hud")
     local hCab = hud and hud:FindFirstChild("Cabin")
     local closeBtn = hCab and hCab:FindFirstChild("Close")
     if closeBtn then fireBtn(closeBtn) end
+    if Live.hud and type(Live.hud.send) == "function" then
+      pcall(Live.hud.send, "close")
+    end
     if VirtualInputManager then
       pcall(function()
         VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-        task.delay(0.02, function()
+        task.delay(0.018, function()
           pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game) end)
         end)
       end)
@@ -1794,9 +2107,12 @@ local function handleQTE(cab)
           local tapBtn = box and box:FindFirstChild("Tap" .. tostring(btnIdx))
           if tapBtn and fireBtn(tapBtn) then tapped = true end
         end
+        if not tapped and Channel and RS.token ~= nil then
+          if pcall(function() Channel:FireServer("inside", RS.token, q.bad) end) then tapped = true end
+        end
         if tapped then RS.impostorDone = true; Stats.qte = Stats.qte + 1 end
       end
-    elseif el >= 2.85 then
+    elseif el >= 2.82 then
       local box = inFrame:FindFirstChild("Box")
       if box then
         for i = 1, 5 do
@@ -1823,11 +2139,11 @@ local function handleSkip(cab)
   if skip2 and arc.Visible and skip2.Visible and skip2.Active then lastSkip = nowC; fireBtn(skip2) end
 end
 
--- 11. LOOP UTAMA RENDERSTEPPED (TERISOLASI XPCALL)
-local lastUi = 0
+-- 11. DUAL-ENGINE STEP (HEARTBEAT + RENDERSTEPPED: TAHAN FRAME DROP DI DEVICE LAG!)
+local lastUi, lastCosmeticPass = 0, 0
 local function updatePanel(el, ratio, spinVis)
   local nowC = os.clock()
-  if nowC - lastUi < 0.10 then return end
+  if nowC - lastUi < 0.12 then return end
   lastUi = nowC
 
   if spinVis and Cfg.autoSpin then
@@ -1849,7 +2165,7 @@ local function updatePanel(el, ratio, spinVis)
   elseif not Door.open and RS.action == "IDLE" then
     UI.badge.Text = "[SIAGA] Menunggu Lantai Berikutnya"
     UI.badge.TextColor3 = Color3.fromRGB(135, 215, 255)
-    UI.detail.Text = string.format("Pintu: %.0f%% | Instant Guard Ready", ratio * 100)
+    UI.detail.Text = string.format("Pintu: %.0f%% | 0ms Guard%s", ratio * 100, Cfg.antiLag and " + Anti-Lag" or "")
   elseif RS.action == "SAFE" then
     UI.badge.Text = "[AMAN - WARGA] Jangan Tutup!"
     UI.badge.TextColor3 = Color3.fromRGB(105, 245, 145)
@@ -1863,7 +2179,7 @@ local function updatePanel(el, ratio, spinVis)
     UI.badge.TextColor3 = Color3.fromRGB(235, 140, 255)
     UI.detail.Text = RS.label
   elseif RS.action == "THREAT" then
-    UI.badge.Text = RS.impossibleRescue and "[DARURAT WARGA] Siap Lempar Tool!" or "[BAHAYA] Auto Tutup Instan!"
+    UI.badge.Text = RS.impossibleRescue and "[DARURAT WARGA] Siap Lempar Tool!" or "[BAHAYA] Tutup Kilat 0ms!"
     UI.badge.TextColor3 = RS.impossibleRescue and Color3.fromRGB(255, 175, 70) or Color3.fromRGB(255, 95, 95)
     UI.detail.Text = string.format("t=%.1fs / %.1fs | %s", el, RS.dangerAt, RS.label)
   end
@@ -1874,128 +2190,152 @@ local function updatePanel(el, ratio, spinVis)
   )
 end
 
-table.insert(Conns, RunService.RenderStepped:Connect(function()
+local lastStepClock = 0
+local function stepGuard(isRender)
   if not Alive then return end
-  xpcall(function()
-    local cab = getCabin()
-    local ratio, isClosing, leftDoor = getDoorState(cab)
+  local nowC = os.clock()
+  if not isRender and (nowC - lastStepClock) < 0.014 then return end
+  lastStepClock = nowC
 
-    if ratio > 0.08 and not Door.open then
-      Door.open, Door.id, Door.openedAt, Door.needGc = true, Door.id + 1, os.clock(), true
-      if RS.resolved or isClosing then
+  local cab = getCabin()
+  local ratio, isClosing, leftDoor = getDoorState(cab)
+
+  if ratio > 0.05 and not Door.open then
+    Door.open, Door.id, Door.openedAt = true, Door.id + 1, nowC
+    if RS.resolved then
+      resetFloor()
+    else
+      RS.localStart = Door.openedAt
+      if RS.at > 0 and not RS.clockFn then
+        RS.clockFn = pickClock(RS.at)
+      end
+    end
+  elseif ratio <= 0.025 and Door.open then
+    Door.open = false
+    if RS.scene ~= nil then
+      local preEl = (RS.clockFn and RS.at > 0) and ((RS.clockFn() or 0) - RS.at) or 99
+      if preEl > -0.10 then
         resetFloor()
-      else
-        RS.localStart = Door.openedAt
-        if RS.at > 0 and not RS.clockFn then
-          RS.clockFn = pickClock(RS.at)
-        end
-      end
-    elseif ratio <= 0.03 and Door.open then
-      Door.open, Door.needGc = false, false
-      if RS.scene ~= nil then
-        local preEl = (RS.clockFn and RS.at > 0) and ((RS.clockFn() or 0) - RS.at) or 99
-        if preEl > -0.15 then
-          resetFloor()
-        end
       end
     end
-    Door.closing = isClosing
+  end
+  Door.closing = isClosing
 
-    if Door.open and RS.scene == nil then
-      if Live.ride and type(Live.ride.scene) == "table" and Live.ride.verdict == nil then
-        analyze(Live.ride, "LiveRide")
-      end
-      if RS.scene == nil and Live.radio and type(Live.radio.startPacket) == "table" then
-        analyze(Live.radio.startPacket, "RadioMem")
-      end
-      if RS.scene == nil and Door.needGc and (os.clock() - Door.openedAt) > 0.12 then
-        Door.needGc = false
-        scanGcForRide(leftDoor)
-      end
+  tryPromotePending()
+
+  if Door.open and RS.scene == nil then
+    if Live.ride and type(Live.ride.scene) == "table" and Live.ride.verdict == nil then
+      analyze(Live.ride, "LiveRide")
     end
+    if RS.scene == nil and Live.radio and type(Live.radio.startPacket) == "table" then
+      analyze(Live.radio.startPacket, "RadioMem")
+    end
+    if RS.scene == nil and (nowC - Door.openedAt) > 0.28 then
+      scanGcObjects(leftDoor)
+    end
+  end
 
-    local el = getElapsed()
-    local slotFrame = cab and cab:FindFirstChild("Slot1231")
-    local spinVis = (slotFrame and slotFrame.Visible) or false
+  if Cfg.antiLag and (nowC - lastCosmeticPass) > 0.60 then
+    lastCosmeticPass = nowC
+    stripCabinCosmetics(cab, true)
+    syncInRide3DCulling(cab)
+  elseif not Cfg.antiLag and Lobby3dHidden then
+    syncInRide3DCulling(cab)
+  end
 
-    syncMiracleUiState(cab)
-    handleQTE(cab)
+  local el = getElapsed()
+  syncMiracleUiState(cab)
+  handleQTE(cab)
+
+  if isRender then
     handleSpinAndGifts(cab)
     handleSkip(cab)
-
-    if Door.open and ratio > 0.52 then
+    if Door.open and ratio > 0.48 then
       stepAutoTools(cab, el)
     end
+  end
 
-    if Cfg.autoDoor and Door.open and RS.scene ~= nil and not RS.resolved then
-      if Live.ride and Live.ride.scene == RS.scene and Live.ride.verdict ~= nil then
-        RS.resolved = true
-      elseif not isClosing then
-        local waitingToThrowMiracle = false
-        if RS.impossibleRescue and Cfg.toolMode >= 1 and not RS.toolUsed and el < (RS.dangerAt - 0.35) then
-          local tRoot = cab and cab:FindFirstChild("Things1231")
-          if tRoot and tRoot.Visible then
-            for i = 1, 3 do
-              local th = tRoot:FindFirstChild("Thing" .. i)
-              if not ToolState.rejectedSlots[i] and th and th.Visible and not isSlotDepleted(th) and hasReadyItemVisual(th) then
-                waitingToThrowMiracle = true
-                break
-              end
+  if Cfg.autoDoor and (Door.open or ratio > 0.04) and RS.scene ~= nil and not RS.resolved then
+    if Live.ride and Live.ride.scene == RS.scene and Live.ride.verdict ~= nil then
+      markCurrentResolved()
+    elseif not isClosing then
+      local waitingToThrowMiracle = false
+      -- Batas ketat tunggu tool: maksimal 0.75s sejak pintu terbuka & hanya jika slot tool BENAR-BENAR berisi icon item siap pakai!
+      if RS.impossibleRescue and Cfg.toolMode >= 1 and not RS.toolUsed and el < math.min(RS.dangerAt - 0.45, 0.75) then
+        local tRoot = cab and cab:FindFirstChild("Things1231")
+        if tRoot and tRoot.Visible then
+          for i = 1, 3 do
+            if isToolSlotUsable(tRoot, i) then
+              waitingToThrowMiracle = true
+              break
             end
           end
         end
+      end
 
-        local monsterGone = isMonsterGoneByTool()
-        local isPureThreatNow = (RS.action == "THREAT")
-          and not RS.hasHuman
-          and not RS.miracleRescueActive
-          and not monsterGone
-          and not waitingToThrowMiracle
+      local monsterGone = isMonsterGoneByTool()
+      local isPureThreatNow = (RS.action == "THREAT")
+        and not RS.hasHuman
+        and not RS.miracleRescueActive
+        and not monsterGone
+        and not waitingToThrowMiracle
 
-        local minRatio = isPureThreatNow and 0.16 or 0.32
-        local minOpenSec = isPureThreatNow and 0.05 or 0.18
+      local hud = cab and cab:FindFirstChild("Hud")
+      local hCab = hud and hud:FindFirstChild("Cabin")
+      local closeBtn = hCab and hCab:FindFirstChild("Close")
+      local btnReadyNow = closeBtn ~= nil and closeBtn.Visible and closeBtn.Active
 
-        if ratio > minRatio and (os.clock() - Door.openedAt) >= minOpenSec then
-          local busyOrHold = isThingsBusy(cab)
-            or isThingsAjar(cab)
-            or ((os.clock() < RS.toolHoldUntil) and (el < RS.dangerAt - 0.24))
+      -- Untuk anomali murni: begitu pintu baru mulai terbuka (ratio > 0.05) ATAU tombol Close aktif -> 0ms langsung sikat!
+      if isPureThreatNow then
+        local target = Cfg.humanize and math.max(RS.cueAt, RS.waitUntil) or math.max(-0.01, RS.waitUntil, RS.lockAt)
+        if (ratio > 0.05 or btnReadyNow) and el >= target then
+          if RS.firstTry == 0 then RS.firstTry = nowC end
+          triggerClose(cab, el)
+        end
+      elseif ratio > 0.28 and (nowC - Door.openedAt) >= 0.14 then
+        local busyOrHold = isThingsBusy(cab)
+          or isThingsAjar(cab)
+          or ((nowC < RS.toolHoldUntil) and (el < RS.dangerAt - 0.24))
 
-          local miracleMinWait = RS.miracleRescueActive and math.max(RS.waitUntil, (RS.interceptAt or 0) + 0.90) or 0
+        local miracleMinWait = RS.miracleRescueActive and math.max(RS.waitUntil, (RS.interceptAt or 0) + 0.90) or 0
 
-          if not busyOrHold and not waitingToThrowMiracle then
-            if RS.action == "THREAT" then
-              local baseDelay = isPureThreatNow and 0.04 or 0.16
-              local target = Cfg.humanize and math.max(RS.cueAt, RS.waitUntil, miracleMinWait)
-                or math.max(baseDelay, RS.waitUntil, miracleMinWait)
-              if monsterGone then
-                target = math.max(target, RS.dangerAt - 0.18)
-              end
-              if el >= target and not isWargaStillBoarding(cab, el) then
-                if RS.firstTry == 0 then RS.firstTry = os.clock() end
-                triggerClose(cab)
-              end
-            elseif RS.action == "CHASE" then
-              local target = math.max(RS.waitUntil, miracleMinWait)
-              if monsterGone then
-                target = math.max(target, RS.dangerAt - 0.18)
-              end
-              if el >= target and not isWargaStillBoarding(cab, el) then
-                if RS.firstTry == 0 then RS.firstTry = os.clock() end
-                triggerClose(cab)
-              end
+        if not busyOrHold and not waitingToThrowMiracle then
+          if RS.action == "THREAT" then
+            local target = Cfg.humanize and math.max(RS.cueAt, RS.waitUntil, miracleMinWait)
+              or math.max(0.10, RS.waitUntil, miracleMinWait)
+            if monsterGone then
+              target = math.max(target, RS.dangerAt - 0.18)
             end
-          end
-
-          if RS.firstTry > 0 and (os.clock() - RS.firstTry) > 0.35 and Door.needGc then
-            Door.needGc = false
-            scanGcForRide(leftDoor)
+            if el >= target and not isWargaStillBoarding(cab, el) then
+              if RS.firstTry == 0 then RS.firstTry = nowC end
+              triggerClose(cab, el)
+            end
+          elseif RS.action == "CHASE" then
+            local target = math.max(RS.waitUntil, miracleMinWait)
+            if monsterGone then
+              target = math.max(target, RS.dangerAt - 0.18)
+            end
+            if el >= target and not isWargaStillBoarding(cab, el) then
+              if RS.firstTry == 0 then RS.firstTry = nowC end
+              triggerClose(cab, el)
+            end
           end
         end
       end
     end
+  end
 
+  if isRender then
+    local slotFrame = cab and cab:FindFirstChild("Slot1231")
+    local spinVis = (slotFrame and slotFrame.Visible) or false
     updatePanel(el, ratio, spinVis)
-  end, function(err)
-    warn("[AutoLift v4.2+ Error]", err)
-  end)
+  end
+end
+
+table.insert(Conns, RunService.Heartbeat:Connect(function()
+  xpcall(stepGuard, function(err) warn("[AutoLift Heartbeat]", err) end, false)
+end))
+
+table.insert(Conns, RunService.RenderStepped:Connect(function()
+  xpcall(stepGuard, function(err) warn("[AutoLift Render]", err) end, true)
 end))
