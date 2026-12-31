@@ -1,0 +1,382 @@
+=== SCAN MAP: DONT CLOSE THE ELEVATOR (76598328332552) ===
+
+[1] VALUE & ATTRIBUTE PENTING (Workspace & ReplicatedStorage):
+  [Vector3Value] Workspace.Nezha_2121.HumanoidRootPart.RootRigAttachment.OriginalPosition = 0, -0.3499999940395355, 0
+  [Vector3Value] Workspace.Nezha_2121.HumanoidRootPart.OriginalSize = 2, 2, 1
+  [Vector3Value] Workspace.Nezha_2121.HumanoidRootPart.RootAttachment.OriginalPosition = 0, 0, 0
+  [Vector3Value] Workspace.Nezha_2121.RightLowerArm.RightWristRigAttachment.OriginalPosition = 0.00822901725769043, -0.45786523818969727, -0.0000032617081160424277
+  [Vector3Value] Workspace.Nezha_2121.RightLowerArm.RightElbowRigAttachment.OriginalPosition = 0.00822901725769043, 0.526124119758606, -0.0000035393209145695437
+  [StringValue] Workspace.Nezha_2121.RightLowerArm.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.RightLowerArm.OriginalSize = 0.5512499213218689, 1.0097153186798096, 0.551250159740448
+  [Vector3Value] Workspace.Nezha_2121.RightUpperArm.RightShoulderAttachment.OriginalPosition = 0, 0.4949915409088135, 0
+  [Vector3Value] Workspace.Nezha_2121.RightUpperArm.RightElbowRigAttachment.OriginalPosition = 0.00822901725769043, -0.4738219976425171, -0.000008948442882683594
+  [Vector3Value] Workspace.Nezha_2121.RightUpperArm.RightShoulderRigAttachment.JointRotation.OriginalPosition = -0.27562522888183594, 0.2872260808944702, -0.00000917613124329364
+  [Vector3Value] Workspace.Nezha_2121.RightUpperArm.RightShoulderRigAttachment.OriginalPosition = -0.27562522888183594, 0.2872260808944702, -0.00000917613124329364
+  [StringValue] Workspace.Nezha_2121.RightUpperArm.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.RightUpperArm.OriginalSize = 0.5511396527290344, 0.9901771545410156, 0.5511432886123657
+  [NumberValue] Workspace.Nezha_2121.Humanoid.BodyTypeScale = 0
+  [NumberValue] Workspace.Nezha_2121.Humanoid.BodyProportionScale = 0.5
+  [NumberValue] Workspace.Nezha_2121.Humanoid.BodyWidthScale = 1
+  [NumberValue] Workspace.Nezha_2121.Humanoid.BodyHeightScale = 1
+  [NumberValue] Workspace.Nezha_2121.Humanoid.BodyDepthScale = 1
+  [NumberValue] Workspace.Nezha_2121.Humanoid.HeadScale = 1
+  [Vector3Value] Workspace.Nezha_2121.RightHand.RightGripAttachment.OriginalPosition = -0.04224395751953125, -0.007461071014404297, 0.0317535400390625
+  [Vector3Value] Workspace.Nezha_2121.RightHand.RightWristRigAttachment.OriginalPosition = 0.008229494094848633, 0.03970352187752724, -2.2187120407579641e-07
+  [StringValue] Workspace.Nezha_2121.RightHand.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.RightHand.OriginalSize = 0.4991554617881775, 0.07265140861272812, 0.8826742172241211
+  [StringValue] Workspace.Nezha_2121.Animate.pose = 
+  [NumberValue] Workspace.Nezha_2121.Animate.pose.RthroIdlePose.Weight = 0
+  [NumberValue] Workspace.Nezha_2121.Animate.ScaleDampeningPercent = 1
+  [StringValue] Workspace.Nezha_2121.Animate.cheer = 
+  [StringValue] Workspace.Nezha_2121.Animate.swim = 
+  [StringValue] Workspace.Nezha_2121.Animate.dance = 
+  [NumberValue] Workspace.Nezha_2121.Animate.dance.Animation1.Weight = 10
+  [NumberValue] Workspace.Nezha_2121.Animate.dance.Animation2.Weight = 10
+  [NumberValue] Workspace.Nezha_2121.Animate.dance.Animation3.Weight = 10
+  [StringValue] Workspace.Nezha_2121.Animate.dance2 = 
+  [NumberValue] Workspace.Nezha_2121.Animate.dance2.Animation1.Weight = 10
+  [NumberValue] Workspace.Nezha_2121.Animate.dance2.Animation2.Weight = 10
+  [NumberValue] Workspace.Nezha_2121.Animate.dance2.Animation3.Weight = 10
+  [StringValue] Workspace.Nezha_2121.Animate.dance3 = 
+  [NumberValue] Workspace.Nezha_2121.Animate.dance3.Animation1.Weight = 10
+  [NumberValue] Workspace.Nezha_2121.Animate.dance3.Animation2.Weight = 10
+  [NumberValue] Workspace.Nezha_2121.Animate.dance3.Animation3.Weight = 10
+  [StringValue] Workspace.Nezha_2121.Animate.run = 
+  [StringValue] Workspace.Nezha_2121.Animate.climb = 
+  [StringValue] Workspace.Nezha_2121.Animate.fall = 
+  [NumberValue] Workspace.Nezha_2121.Animate.fall.fall.Weight = 1
+  [StringValue] Workspace.Nezha_2121.Animate.laugh = 
+  [StringValue] Workspace.Nezha_2121.Animate.point = 
+  [StringValue] Workspace.Nezha_2121.Animate.walk = 
+  [StringValue] Workspace.Nezha_2121.Animate.sit = 
+  [StringValue] Workspace.Nezha_2121.Animate.swimidle = 
+  [StringValue] Workspace.Nezha_2121.Animate.jump = 
+  [NumberValue] Workspace.Nezha_2121.Animate.jump.jump.Weight = 1
+  [StringValue] Workspace.Nezha_2121.Animate.toollunge = 
+  [StringValue] Workspace.Nezha_2121.Animate.toolnone = 
+  [StringValue] Workspace.Nezha_2121.Animate.toolslash = 
+  [StringValue] Workspace.Nezha_2121.Animate.wave = 
+  [StringValue] Workspace.Nezha_2121.Animate.idle = 
+  [NumberValue] Workspace.Nezha_2121.Animate.idle.Animation2.Weight = 1
+  [NumberValue] Workspace.Nezha_2121.Animate.idle.Animation1.Weight = 9
+  [StringValue] Workspace.Nezha_2121.Animate.mood = 
+  [Vector3Value] Workspace.Nezha_2121.RightUpperLeg.RightKneeRigAttachment.OriginalPosition = -0.010573714971542358, -0.38673901557922363, -0.000008399329999519978
+  [Vector3Value] Workspace.Nezha_2121.RightUpperLeg.RightHipRigAttachment.OriginalPosition = -0.0105743408203125, 0.422784686088562, -0.0000152587890625
+  [StringValue] Workspace.Nezha_2121.RightUpperLeg.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.RightUpperLeg.OriginalSize = 0.551139771938324, 0.8457350730895996, 0.5511429309844971
+  [Vector3Value] Workspace.Nezha_2121.RightLowerLeg.RightAnkleRigAttachment.OriginalPosition = -0.010573714971542358, -0.4630253314971924, -0.0000029100860956532415
+  [Vector3Value] Workspace.Nezha_2121.RightLowerLeg.RightKneeRigAttachment.OriginalPosition = -0.010573714971542358, 0.6132173538208008, -0.0000032137263588083442
+  [StringValue] Workspace.Nezha_2121.RightLowerLeg.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.RightLowerLeg.OriginalSize = 0.5512499809265137, 1.1541787385940552, 0.5512502193450928
+  [Vector3Value] Workspace.Nezha_2121.RightFoot.RightFootAttachment.OriginalPosition = 0, -0.06538891792297363, 0
+  [Vector3Value] Workspace.Nezha_2121.RightFoot.RightAnkleRigAttachment.OriginalPosition = -0.00940963625907898, 0.04865825176239014, 2.3405897309203283e-07
+  [StringValue] Workspace.Nezha_2121.RightFoot.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.RightFoot.OriginalSize = 0.5114875435829163, 0.13088011741638184, 0.45995497703552246
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperLeg.LeftKneeRigAttachment.OriginalPosition = 0.01057395339012146, -0.38673877716064453, -0.000008518539289070759
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperLeg.LeftHipRigAttachment.OriginalPosition = 0.0105743408203125, 0.4227849245071411, -0.0000152587890625
+  [StringValue] Workspace.Nezha_2121.LeftUpperLeg.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperLeg.OriginalSize = 0.5511398315429688, 0.8457350730895996, 0.5511431694030762
+  [Vector3Value] Workspace.Nezha_2121.LeftLowerLeg.LeftAnkleRigAttachment.OriginalPosition = 0.010573923587799072, -0.4630253314971924, -0.000002895184934459394
+  [Vector3Value] Workspace.Nezha_2121.LeftLowerLeg.LeftKneeRigAttachment.OriginalPosition = 0.010573923587799072, 0.6132173538208008, -0.0000031988251976144966
+  [StringValue] Workspace.Nezha_2121.LeftLowerLeg.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LeftLowerLeg.OriginalSize = 0.5512499809265137, 1.1541787385940552, 0.5512502789497375
+  [Vector3Value] Workspace.Nezha_2121.LeftFoot.LeftFootAttachment.OriginalPosition = 0, -0.06548047065734863, 0
+  [Vector3Value] Workspace.Nezha_2121.LeftFoot.LeftAnkleRigAttachment.OriginalPosition = 0.009409844875335693, 0.04865825176239014, 5.171810357751383e-07
+  [StringValue] Workspace.Nezha_2121.LeftFoot.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LeftFoot.OriginalSize = 0.511487603187561, 0.13088011741638184, 0.4599549472332001
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.LeftShoulderRigAttachment.JointRotation.OriginalPosition = -0.5512497425079346, 0.5104643106460571, -1.609284936421318e-07
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.LeftShoulderRigAttachment.OriginalPosition = -0.5512497425079346, 0.5104643106460571, -1.609284936421318e-07
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.RightShoulderRigAttachment.JointRotation.OriginalPosition = 0.5512499809265137, 0.5104643106460571, -1.609284936421318e-07
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.RightShoulderRigAttachment.OriginalPosition = 0.5512499809265137, 0.5104643106460571, -1.609284936421318e-07
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.WaistRigAttachment.OriginalPosition = 1.1920928955078125e-07, -0.6007364988327026, 2.7495900667418027e-07
+  [StringValue] Workspace.Nezha_2121.UpperTorso.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.BodyFrontAttachment.OriginalPosition = -0.0000152587890625, -0.2766406536102295, -0.275665283203125
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.BodyBackAttachment.OriginalPosition = -0.0000152587890625, -0.2766406536102295, 0.27532958984375
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.LeftCollarAttachment.OriginalPosition = -0.5511970520019531, 0.7184453010559082, 0
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.NeckAttachment.OriginalPosition = -0.0000152587890625, 0.7184102535247803, 0
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.NeckRigAttachment.OriginalPosition = 0, 0.7184102535247803, 0
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.RightCollarAttachment.OriginalPosition = 0.5513534545898438, 0.7184443473815918, 0
+  [Vector3Value] Workspace.Nezha_2121.UpperTorso.OriginalSize = 1.1025002002716064, 1.4368903636932373, 0.7052394151687622
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.WaistRigAttachment.OriginalPosition = 8.337619923787446e-17, 0.3992632329463959, -2.306422430820021e-08
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.LeftHipRigAttachment.OriginalPosition = -0.26505279541015625, -0.281735897064209, 0
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.RightHipRigAttachment.OriginalPosition = 0.26505279541015625, -0.281735897064209, 0
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.RootRigAttachment.OriginalPosition = 0, -0.28155508637428284, 5.960464477539063e-08
+  [StringValue] Workspace.Nezha_2121.LowerTorso.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.WaistFrontAttachment.OriginalPosition = -0.00002288818359375, -0.2820000648498535, -0.275665283203125
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.WaistCenterAttachment.OriginalPosition = 0, -0.2819998264312744, 0
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.WaistBackAttachment.OriginalPosition = -0.0000152587890625, -0.2820000648498535, 0.27532958984375
+  [Vector3Value] Workspace.Nezha_2121.LowerTorso.OriginalSize = 1.1024999618530273, 0.5631101131439209, 0.5512507557868958
+  [Vector3Value] Workspace.Nezha_2121.LeftHand.LeftGripAttachment.OriginalPosition = 0.042118072509765625, -0.007476329803466797, 0.031890869140625
+  [Vector3Value] Workspace.Nezha_2121.LeftHand.LeftWristRigAttachment.OriginalPosition = -0.00822913646697998, 0.03970354050397873, 0.0000011341344361426309
+  [StringValue] Workspace.Nezha_2121.LeftHand.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LeftHand.OriginalSize = 0.49915534257888794, 0.07265137135982513, 0.8826742172241211
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperArm.LeftShoulderAttachment.OriginalPosition = 0, 0.4950883388519287, 0
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperArm.LeftElbowRigAttachment.OriginalPosition = -0.008229494094848633, -0.47382164001464844, -0.000008292791790154297
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperArm.LeftShoulderRigAttachment.JointRotation.OriginalPosition = 0.27562475204467773, 0.28722643852233887, -0.000008520480150764342
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperArm.LeftShoulderRigAttachment.OriginalPosition = 0.27562475204467773, 0.28722643852233887, -0.000008520480150764342
+  [StringValue] Workspace.Nezha_2121.LeftUpperArm.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LeftUpperArm.OriginalSize = 0.551139771938324, 0.990176796913147, 0.5511432886123657
+  [Vector3Value] Workspace.Nezha_2121.LeftLowerArm.LeftWristRigAttachment.OriginalPosition = -0.008229374885559082, -0.45786499977111816, -0.0000028295744414208457
+  [Vector3Value] Workspace.Nezha_2121.LeftLowerArm.LeftElbowRigAttachment.OriginalPosition = -0.008229374885559082, 0.5261243581771851, -0.0000031071872399479616
+  [StringValue] Workspace.Nezha_2121.LeftLowerArm.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.LeftLowerArm.OriginalSize = 0.5512499809265137, 1.0097153186798096, 0.5512502193450928
+  [StringValue] Workspace.Nezha_2121.Head.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.Head.FaceCenterAttachment.OriginalPosition = 0, -0.004813194274902344, 0
+  [Vector3Value] Workspace.Nezha_2121.Head.FaceFrontAttachment.OriginalPosition = 0, -0.004813194274902344, -0.5605010986328125
+  [Vector3Value] Workspace.Nezha_2121.Head.HairAttachment.OriginalPosition = 0, 0.5651869773864746, 0
+  [Vector3Value] Workspace.Nezha_2121.Head.HatAttachment.OriginalPosition = 0, 0.5651869773864746, 0
+  [Vector3Value] Workspace.Nezha_2121.Head.NeckRigAttachment.OriginalPosition = 0, -0.5648131370544434, 0
+  [Vector3Value] Workspace.Nezha_2121.Head.OriginalSize = 1.1978504657745361, 1.2024223804473877, 1.1716866493225098
+  [Attr] Workspace.Nezha_2121.Accessory (MeshPart).Handle.RBXRefinementScale = 1, 1, 1 (Vector3)
+  [Vector3Value] Workspace.Nezha_2121.Accessory (MeshPart).Handle.HairAttachment.OriginalPosition = -0.00565338134765625, 0.38101768493652344, -0.0443267822265625
+  [StringValue] Workspace.Nezha_2121.Accessory (MeshPart).Handle.AvatarPartScaleType = Classic
+  [Vector3Value] Workspace.Nezha_2121.Accessory (MeshPart).Handle.OriginalSize = 1.8346985578536987, 2.02683424949646, 1.6158565282821655
+  [Attr] Workspace.Nezha_2121.Accessory (Luffy Hat - Upload).Handle.RBXRefinementScale = 1.2000000476837158, 1.2000000476837158, 1.2000000476837158 (Vector3)
+  [Vector3Value] Workspace.Nezha_2121.Accessory (Luffy Hat - Upload).Handle.HatAttachment.OriginalPosition = -0.00128936767578125, -0.01389312744140625, 0.08757448196411133
+  [Vector3Value] Workspace.Nezha_2121.Accessory (Luffy Hat - Upload).Handle.OriginalSize = 1.978729248046875, 0.8380981087684631, 1.98046875
+  [Vector3Value] Workspace.Nezha_2121.Shadow.Handle.OriginalSize = 3.330049514770508, 4.881106376647949, 0.8746684789657593
+  [Attr] ReplicatedStorage.CTE.Goal32 = 100 (number)
+  [Attr] ReplicatedStorage.CTE.Ugc32 = {"total":100,"rows":[[8182005104,"Kayl",2830],[9109184718,"MeowZombie",1872],[5810262105,"NewBie",1802],[9023501685,"CKs_Kimtan",1630],[11786925248,"TazTaz",1500],[7970205062,"EMERSONVILL",1494],[9032915231,"azelLTROV",1468],[115863066,"NoizE",1441],[10198423183,"abelLTROV",1429],[7862702004,"helerxd",1408]],"marks":[2830,1872,1802,1630,1500,1494,1468,1441,1429,1408,1355,1147,1142,1047,1038,908,873,797,795,736,663,626,617,616,613,599,544,501,495,487,478,469,453,438,437,428,416,406,402,389,387,372,371,357,349,346,342,327,323,318],"day":"20261230","ends":1798736400,"drop":true,"item":121778084790775,"places":10,"last":[[5693062934,"x_emerald"],[11726780864,"Aniny515"],[9646016761,"bebeema1301"],[4411726476,"Mark_krytou"],[10393791929,"santiago"],[7109602090,"Stem"],[5486877792,"kapu1886"],[11691702779,"aa16bb661"],[12182781721,"q0w351"],[2862682100,"Meli"]]} (string)
+  [Attr] ReplicatedStorage.CTE.Threats = 28 (number)
+  [Attr] ReplicatedStorage.CTE.Passengers = 37 (number)
+  [Attr] ReplicatedStorage.CTE.CloudAssetsBound = true (boolean)
+  [Attr] ReplicatedStorage.CTE.Likes32 = 16 (number)
+  [Attr] ReplicatedStorage.CTE.Build = 06 (string)
+  [Attr] ReplicatedStorage.CTE.Lines1225.BankEN = 82938981509575 (string)
+  [Attr] ReplicatedStorage.CTE.Lines1225.BankRU = 110743723101535 (string)
+  [StringValue] ReplicatedStorage.CTE.Leaders = {"deep":[{"id":8182005104,"name":"Kayl","value":1429},{"id":115863066,"name":"NoizE","value":1062},{"id":9109184718,"name":"MeowZombie","value":1044},{"id":9023501685,"name":"CKs_Kimtan","value":948},{"id":11786925248,"name":"TazTaz","value":750},{"id":3987030965,"name":"ZephyrOwO","value":597},{"id":8682648947,"name":"Chokocoa","value":597},{"id":5810262105,"name":"NewBie","value":560},{"id":7862702004,"name":"helerxd","value":368},{"id":1172186315,"name":"BrutalDemon","value":327},{"id":825097081,"name":"diel","value":319},{"id":9032915231,"name":"azelLTROV","value":293},{"id":10198423183,"name":"abelLTROV","value":293},{"id":9621720836,"name":"elpapu","value":286},{"id":5693062934,"name":"x_emerald","value":281},{"id":12113478936,"name":"OGuesty01","value":279},{"id":7431601040,"name":"yeEnjoyer96","value":266},{"id":1592226126,"name":"ykpon","value":220},{"id":5075893471,"name":"Ammi","value":220},{"id":1841831273,"name":"4Joshuar","value":216},{"id":4711531743,"name":"Money","value":216},{"id":8338247932,"name":"ADITYA473770","value":211},{"id":5026843682,"name":"Brazillian_funk","value":200},{"id":4503160141,"name":"Tigrezo","value":199},{"id":11665499023,"name":"kakoked","value":189},{"id":4447641128,"name":"Shimi","value":184},{"id":7970205062,"name":"EMERSONVILL","value":180},{"id":7189568147,"name":"bowbutrain","value":179},{"id":8906269844,"name":"BLCKxVirgo_Boy","value":179},{"id":2040627571,"name":"VonDeculeyn","value":172}],"stopped":[{"id":8182005104,"name":"Kayl","value":2354},{"id":9109184718,"name":"MeowZombie","value":1762},{"id":5810262105,"name":"NewBie","value":1644},{"id":115863066,"name":"NoizE","value":1335},{"id":11786925248,"name":"TazTaz","value":1330},{"id":7862702004,"name":"helerxd","value":1215},{"id":7970205062,"name":"EMERSONVILL","value":1188},{"id":9032915231,"name":"azelLTROV","value":1173},{"id":9621720836,"name":"elpapu","value":1126},{"id":2040627571,"name":"VonDeculeyn","value":998},{"id":7206684715,"name":"ZTsebastianxXio","value":919},{"id":11665499023,"name":"kakoked","value":907},{"id":1172186315,"name":"BrutalDemon","value":890},{"id":12113478936,"name":"OGuesty01","value":812},{"id":9023501685,"name":"CKs_Kimtan","value":803},{"id":5693062934,"name":"x_emerald","value":752},{"id":825097081,"name":"diel","value":644},{"id":6073893856,"name":"szw_matsu","value":603},{"id":9646016761,"name":"bebeema1301","value":597},{"id":7033772003,"name":"DarkLord_Shedlesky","value":584},{"id":8682648947,"name":"Chokocoa","value":564},{"id":8338247932,"name":"ADITYA473770","value":563},{"id":3414173274,"name":"Charlie","value":541},{"id":5026843682,"name":"Brazillian_funk","value":516},{"id":4304749709,"name":"Nildude03","value":507},{"id":10198423183,"name":"abelLTROV","value":478},{"id":8799405926,"name":"resilience","value":475},{"id":7431601040,"name":"yeEnjoyer96","value":462},{"id":1950013352,"name":"KUki","value":452},{"id":8906269844,"name":"BLCKxVirgo_Boy","value":401}],"floors":[{"id":8182005104,"name":"Kayl","value":2830},{"id":9109184718,"name":"MeowZombie","value":1872},{"id":5810262105,"name":"NewBie","value":1802},{"id":9023501685,"name":"CKs_Kimtan","value":1630},{"id":11786925248,"name":"TazTaz","value":1500},{"id":7970205062,"name":"EMERSONVILL","value":1493},{"id":9032915231,"name":"azelLTROV","value":1465},{"id":115863066,"name":"NoizE","value":1439},{"id":10198423183,"name":"abelLTROV","value":1426},{"id":7862702004,"name":"helerxd","value":1408},{"id":9621720836,"name":"elpapu","value":1355},{"id":7206684715,"name":"ZTsebastianxXio","value":1147},{"id":2040627571,"name":"VonDeculeyn","value":1142},{"id":11665499023,"name":"kakoked","value":1047},{"id":1172186315,"name":"BrutalDemon","value":1038},{"id":5693062934,"name":"x_emerald","value":926},{"id":12113478936,"name":"OGuesty01","value":908},{"id":825097081,"name":"diel","value":873},{"id":9646016761,"name":"bebeema1301","value":864},{"id":3987030965,"name":"ZephyrOwO","value":797},{"id":8682648947,"name":"Chokocoa","value":795},{"id":6073893856,"name":"szw_matsu","value":736},{"id":7033772003,"name":"DarkLord_Shedlesky","value":686},{"id":8906269844,"name":"BLCKxVirgo_Boy","value":663},{"id":8338247932,"name":"ADITYA473770","value":626},{"id":3414173274,"name":"Charlie","value":617},{"id":5026843682,"name":"Brazillian_funk","value":616},{"id":8799405926,"name":"resilience","value":613},{"id":4503160141,"name":"Tigrezo","value":599},{"id":4304749709,"name":"Nildude03","value":578}],"saved":[{"id":8182005104,"name":"Kayl","value":2916},{"id":9109184718,"name":"MeowZombie","value":2351},{"id":5810262105,"name":"NewBie","value":2310},{"id":9023501685,"name":"CKs_Kimtan","value":2077},{"id":11786925248,"name":"TazTaz","value":1831},{"id":10198423183,"name":"abelLTROV","value":1705},{"id":9032915231,"name":"azelLTROV","value":1661},{"id":7970205062,"name":"EMERSONVILL","value":1402},{"id":115863066,"name":"NoizE","value":1316},{"id":7862702004,"name":"helerxd","value":1243},{"id":2040627571,"name":"VonDeculeyn","value":1161},{"id":1172186315,"name":"BrutalDemon","value":1137},{"id":9621720836,"name":"elpapu","value":1066},{"id":7206684715,"name":"ZTsebastianxXio","value":1055},{"id":3987030965,"name":"ZephyrOwO","value":1031},{"id":8682648947,"name":"Chokocoa","value":1029},{"id":11665499023,"name":"kakoked","value":964},{"id":825097081,"name":"diel","value":906},{"id":12113478936,"name":"OGuesty01","value":884},{"id":5693062934,"name":"x_emerald","value":857},{"id":8906269844,"name":"BLCKxVirgo_Boy","value":758},{"id":4503160141,"name":"Tigrezo","value":662},{"id":9646016761,"name":"bebeema1301","value":614},{"id":6073893856,"name":"szw_matsu","value":583},{"id":8338247932,"name":"ADITYA473770","value":581},{"id":8799405926,"name":"resilience","value":580},{"id":7033772003,"name":"DarkLord_Shedlesky","value":575},{"id":7431601040,"name":"yeEnjoyer96","value":563},{"id":3414173274,"name":"Charlie","value":537},{"id":5026843682,"name":"Brazillian_funk","value":498}]}
+
+[2] SEMUA TOMBOL INTERAKSI (Prompt & ClickDetector):
+
+[3] STRUKTUR WORKSPACE (2 LAPIS ATAS):
+  - NightExchange [Model] (5 anak)
+      • Lift1 [Model]
+      • Lift2 [Model]
+      • Lift3 [Model]
+      • Lift4 [Model]
+      • PumpRoom [Model]
+  - HallMood [Folder] (4 anak)
+      • Missing [Part]
+      • Missing [Part]
+      • Missing [Part]
+      • Missing [Part]
+  - HallLeaders [Folder] (2 anak)
+      • LeadersLeft [Model]
+      • LeadersRight [Model]
+  - HapticEffect [HapticEffect] (0 anak)
+  - HapticEffect [HapticEffect] (0 anak)
+  - HapticEffect [HapticEffect] (0 anak)
+  - HapticEffect [HapticEffect] (0 anak)
+  - HapticEffect [HapticEffect] (0 anak)
+  - HapticEffect [HapticEffect] (0 anak)
+  - Nezha_2121 [Model] (25 anak)
+      • HumanoidRootPart [Part]
+      • RightLowerArm [MeshPart]
+      • RightUpperArm [MeshPart]
+      • Shirt [Shirt]
+      • Humanoid [Humanoid]
+      • RightHand [MeshPart]
+      • Health [Script]
+      • Animate [LocalScript]
+      • Body Colors [BodyColors]
+      • RightUpperLeg [MeshPart]
+      • RightLowerLeg [MeshPart]
+      • RightFoot [MeshPart]
+      • LeftUpperLeg [MeshPart]
+      • LeftLowerLeg [MeshPart]
+      • LeftFoot [MeshPart]
+      • UpperTorso [MeshPart]
+      • LowerTorso [MeshPart]
+      • LeftHand [MeshPart]
+      • LeftUpperArm [MeshPart]
+      • LeftLowerArm [MeshPart]
+      • Head [MeshPart]
+      • Pants [Pants]
+      • Accessory (MeshPart) [Accessory]
+      • Accessory (Luffy Hat - Upload) [Accessory]
+      • Shadow [Accessory]
+
+[4] ISI REPLICATEDSTORAGE:
+  [Folder] ReplicatedStorage.DefaultChatSystemChatEvents
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnNewMessage
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnMessageDoneFiltering
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnNewSystemMessage
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnChannelJoined
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnChannelLeft
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnMuted
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnUnmuted
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.OnMainChannelSet
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.ChannelNameColorUpdated
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.SayMessageRequest
+  [RemoteEvent] ReplicatedStorage.DefaultChatSystemChatEvents.SetBlockedUserIdsRequest
+  [RemoteFunction] ReplicatedStorage.DefaultChatSystemChatEvents.UnMutePlayerRequest
+  [RemoteFunction] ReplicatedStorage.DefaultChatSystemChatEvents.MutePlayerRequest
+  [RemoteFunction] ReplicatedStorage.DefaultChatSystemChatEvents.GetInitDataRequest
+  [Folder] ReplicatedStorage.CTE
+  [ModuleScript] ReplicatedStorage.CTE.Director
+  [ModuleScript] ReplicatedStorage.CTE.Data
+  [ModuleScript] ReplicatedStorage.CTE.Assets
+  [ModuleScript] ReplicatedStorage.CTE.Audio
+  [ModuleScript] ReplicatedStorage.CTE.Hud
+  [ModuleScript] ReplicatedStorage.CTE.Motion
+  [ModuleScript] ReplicatedStorage.CTE.Render
+  [ModuleScript] ReplicatedStorage.CTE.Incident
+  [ModuleScript] ReplicatedStorage.CTE.Lobby
+  [ModuleScript] ReplicatedStorage.CTE.Echoes
+  [ModuleScript] ReplicatedStorage.CTE.Goal
+  [ModuleScript] ReplicatedStorage.CTE.Shadow
+  [ModuleScript] ReplicatedStorage.CTE.DevMenu
+  [ModuleScript] ReplicatedStorage.CTE.CabinRadio
+  [ModuleScript] ReplicatedStorage.CTE.Revive
+  [ModuleScript] ReplicatedStorage.CTE.Pack1224Data
+  [ModuleScript] ReplicatedStorage.CTE.Pack1224Ids
+  [ModuleScript] ReplicatedStorage.CTE.Pack1224
+  [ModuleScript] ReplicatedStorage.CTE.Places1224Ids
+  [ModuleScript] ReplicatedStorage.CTE.Places1224
+  [ModuleScript] ReplicatedStorage.CTE.Cries1225
+  [ModuleScript] ReplicatedStorage.CTE.Data1225
+  [ModuleScript] ReplicatedStorage.CTE.Ids1225
+  [ModuleScript] ReplicatedStorage.CTE.Look1225
+  [ModuleScript] ReplicatedStorage.CTE.Order1225
+  [ModuleScript] ReplicatedStorage.CTE.Scenes1225
+  [ModuleScript] ReplicatedStorage.CTE.Shafts1225
+  [ModuleScript] ReplicatedStorage.CTE.Shafts1225Ids
+  [ModuleScript] ReplicatedStorage.CTE.Acts1225
+  [ModuleScript] ReplicatedStorage.CTE.Acts1225Data
+  [ModuleScript] ReplicatedStorage.CTE.Acts1225Hits
+  [ModuleScript] ReplicatedStorage.CTE.Acts1225Sets
+  [ModuleScript] ReplicatedStorage.CTE.Acts1225Track1
+  [ModuleScript] ReplicatedStorage.CTE.Cast1225
+  [ModuleScript] ReplicatedStorage.CTE.Cast1225Data
+  [ModuleScript] ReplicatedStorage.CTE.Crew1225
+  [ModuleScript] ReplicatedStorage.CTE.Foley1225
+  [ModuleScript] ReplicatedStorage.CTE.Ids1225b
+  [ModuleScript] ReplicatedStorage.CTE.Lines1225
+  [ModuleScript] ReplicatedStorage.CTE.Pace1225
+  [ModuleScript] ReplicatedStorage.CTE.Roars1225
+  [ModuleScript] ReplicatedStorage.CTE.Route1225
+  [ModuleScript] ReplicatedStorage.CTE.Voice1225
+  [ModuleScript] ReplicatedStorage.CTE.Acts1225Track2
+  [ModuleScript] ReplicatedStorage.CTE.Glass1225
+  [ModuleScript] ReplicatedStorage.CTE.Odd1225
+  [ModuleScript] ReplicatedStorage.CTE.Score1225
+  [ModuleScript] ReplicatedStorage.CTE.Skin1225
+  [ModuleScript] ReplicatedStorage.CTE.Hall1225
+  [ModuleScript] ReplicatedStorage.CTE.Log1225
+  [ModuleScript] ReplicatedStorage.CTE.Story1225
+  [ModuleScript] ReplicatedStorage.CTE.Words1225
+  [ModuleScript] ReplicatedStorage.CTE.Photos1225
+  [ModuleScript] ReplicatedStorage.CTE.PassStore1226
+  [ModuleScript] ReplicatedStorage.CTE.Passes1226
+  [ModuleScript] ReplicatedStorage.CTE.Keys1226
+  [ModuleScript] ReplicatedStorage.CTE.Corner1226
+  [ModuleScript] ReplicatedStorage.CTE.Stickers1226
+  [ModuleScript] ReplicatedStorage.CTE.Leaders1226
+  [ModuleScript] ReplicatedStorage.CTE.Shift1226
+  [ModuleScript] ReplicatedStorage.CTE.Card1226
+  [ModuleScript] ReplicatedStorage.CTE.Board1226
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Data
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Hits
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Sets
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Sets1
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Sets2
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Sets3
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Track1
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Track2
+  [ModuleScript] ReplicatedStorage.CTE.Acts1227Track3
+  [ModuleScript] ReplicatedStorage.CTE.Cast1227Data
+  [ModuleScript] ReplicatedStorage.CTE.Cast1227Data1
+  [ModuleScript] ReplicatedStorage.CTE.Chapters1226
+  [ModuleScript] ReplicatedStorage.CTE.First1227
+  [ModuleScript] ReplicatedStorage.CTE.Foley1227
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Data
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Ids
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Track1
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Track2
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Track3
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Track4
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Track5
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Track6
+  [ModuleScript] ReplicatedStorage.CTE.Friends1226Words
+  [ModuleScript] ReplicatedStorage.CTE.Ids1227
+  [ModuleScript] ReplicatedStorage.CTE.Light1227
+  [ModuleScript] ReplicatedStorage.CTE.Long1227
+  [ModuleScript] ReplicatedStorage.CTE.Open1226
+  [ModuleScript] ReplicatedStorage.CTE.Pace1227
+  [ModuleScript] ReplicatedStorage.CTE.Places1227
+  [ModuleScript] ReplicatedStorage.CTE.Probe1227
+  [ModuleScript] ReplicatedStorage.CTE.Radio1226
+  [ModuleScript] ReplicatedStorage.CTE.Real1227
+  [ModuleScript] ReplicatedStorage.CTE.Reel1227
+  [ModuleScript] ReplicatedStorage.CTE.Ride1227
+  [ModuleScript] ReplicatedStorage.CTE.Roars1227
+  [ModuleScript] ReplicatedStorage.CTE.Screams1227
+  [ModuleScript] ReplicatedStorage.CTE.Stats1227
+  [ModuleScript] ReplicatedStorage.CTE.Call1227
+  [ModuleScript] ReplicatedStorage.CTE.Choice1227
+  [ModuleScript] ReplicatedStorage.CTE.Invite1227
+  [ModuleScript] ReplicatedStorage.CTE.Meet1227
+  [ModuleScript] ReplicatedStorage.CTE.Meet1227Data
+  [ModuleScript] ReplicatedStorage.CTE.Vote1227
+  [ModuleScript] ReplicatedStorage.CTE.Taken1228
+  [ModuleScript] ReplicatedStorage.CTE.Doors1227
+  [ModuleScript] ReplicatedStorage.CTE.Eaten1229
+  [ModuleScript] ReplicatedStorage.CTE.Eaten1229Data
+  [ModuleScript] ReplicatedStorage.CTE.Foley1229
+  [ModuleScript] ReplicatedStorage.CTE.People1229
+  [ModuleScript] ReplicatedStorage.CTE.Chase1230
+  [ModuleScript] ReplicatedStorage.CTE.Next1230
+  [ModuleScript] ReplicatedStorage.CTE.Drop1231
+  [ModuleScript] ReplicatedStorage.CTE.Kit1231
+  [ModuleScript] ReplicatedStorage.CTE.Pull1231
+  [ModuleScript] ReplicatedStorage.CTE.Slot1231
+  [ModuleScript] ReplicatedStorage.CTE.Things1231
+  [ModuleScript] ReplicatedStorage.CTE.Words1231
+  [ModuleScript] ReplicatedStorage.CTE.Acts1232
+  [ModuleScript] ReplicatedStorage.CTE.Dice1233
+  [ModuleScript] ReplicatedStorage.CTE.Dice1233Art
+  [ModuleScript] ReplicatedStorage.CTE.Back1234
+  [ModuleScript] ReplicatedStorage.CTE.Case1236
+  [ModuleScript] ReplicatedStorage.CTE.Case1236Art
+  [ModuleScript] ReplicatedStorage.CTE.Fight1236
+  [ModuleScript] ReplicatedStorage.CTE.Inside1235
+  [ModuleScript] ReplicatedStorage.CTE.Meet1238
+  [ModuleScript] ReplicatedStorage.CTE.Meet1238Data
+  [ModuleScript] ReplicatedStorage.CTE.Say1238
+  [ModuleScript] ReplicatedStorage.CTE.Tape1234
+  [ModuleScript] ReplicatedStorage.CTE.Buzz1239
+  [ModuleScript] ReplicatedStorage.CTE.Cheer1240
+  [ModuleScript] ReplicatedStorage.CTE.Look1240
+  [ModuleScript] ReplicatedStorage.CTE.Look1240Art
+  [ModuleScript] ReplicatedStorage.CTE.Mine1240
+  [ModuleScript] ReplicatedStorage.CTE.MyLift1240
+  [ModuleScript] ReplicatedStorage.CTE.Red1241
+  [ModuleScript] ReplicatedStorage.CTE.Hear1251
+  [ModuleScript] ReplicatedStorage.CTE.Step1251
+  [ModuleScript] ReplicatedStorage.CTE.Look1251Art
+  [ModuleScript] ReplicatedStorage.CTE.Switch1252
+  [ModuleScript] ReplicatedStorage.CTE.Gold30
+  [ModuleScript] ReplicatedStorage.CTE.Gold30Data
+  [ModuleScript] ReplicatedStorage.CTE.Gold30Show
+  [ModuleScript] ReplicatedStorage.CTE.Rank30
+  [ModuleScript] ReplicatedStorage.CTE.Rank30Show
+  [ModuleScript] ReplicatedStorage.CTE.Row30Data
+  [ModuleScript] ReplicatedStorage.CTE.Toy30
+  [ModuleScript] ReplicatedStorage.CTE.Toy30Data
+  [ModuleScript] ReplicatedStorage.CTE.Toy30Show
+  [ModuleScript] ReplicatedStorage.CTE.Clock30
+  [ModuleScript] ReplicatedStorage.CTE.Ask31
+  [ModuleScript] ReplicatedStorage.CTE.Kept31
+  [ModuleScript] ReplicatedStorage.CTE.Ring31
+  [ModuleScript] ReplicatedStorage.CTE.Save31
+  [ModuleScript] ReplicatedStorage.CTE.Heal32
+  [ModuleScript] ReplicatedStorage.CTE.Gift32
+  [ModuleScript] ReplicatedStorage.CTE.Like32
+  [ModuleScript] ReplicatedStorage.CTE.Two32
+  [ModuleScript] ReplicatedStorage.CTE.Day32
+  [ModuleScript] ReplicatedStorage.CTE.Ugc32
+  [ModuleScript] ReplicatedStorage.CTE.Hold1258
+  [ModuleScript] ReplicatedStorage.CTE.Sum33
+  [StringValue] ReplicatedStorage.CTE.Leaders
+  [RemoteEvent] ReplicatedStorage.CTE.Channel
