@@ -1,5 +1,5 @@
 -- ============================================================================
--- DON'T CLOSE THE ELEVATOR - AUTO LIFT GUARD v4.0 (ENDLESS + TOOLS + SPIN)
+-- DON'T CLOSE THE ELEVATOR - AUTO LIFT GUARD v4.1 (ANTI SALAH TUTUP WARGA)
 -- PlaceId : 76598328332552 | Mobile (HP) & PC | Solo, Co-op & Endless Mode
 -- ============================================================================
 
@@ -26,7 +26,7 @@ end
 
 -- 1. KONFIGURASI & STATE
 local Cfg = {
-  autoDoor  = true,  -- Auto tutup anomali + 4-lapis penjaga warga (Endless-safe)
+  autoDoor  = true,  -- Auto tutup anomali + 6-lapis proteksi warga asli
   humanize  = false, -- false = INSTAN, true = NATURAL
   autoQTE   = true,  -- Hold1258, Fight1236, Push1225, Inside1235
   autoTools = true,  -- Auto pakai tools bawah (Kue, Bebek, Kamera, Magnet, Dadu)
@@ -114,7 +114,7 @@ TitleLbl.Font = Enum.Font.GothamBold
 TitleLbl.TextSize = 12
 TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 TitleLbl.TextColor3 = Color3.fromRGB(255, 225, 155)
-TitleLbl.Text = "AUTO LIFT GUARD v4.0"
+TitleLbl.Text = "AUTO LIFT GUARD v4.1"
 TitleLbl.Parent = Header
 
 local MinBtn = Instance.new("TextButton")
@@ -165,7 +165,7 @@ local function mkLabel(y, h, font, sz, col, txt)
 end
 
 UI.badge  = mkLabel(4, 18, Enum.Font.GothamBold, 11, Color3.fromRGB(120, 235, 155), "[SIAGA] Memuat modul...")
-UI.detail = mkLabel(22, 16, Enum.Font.Gotham, 10, Color3.fromRGB(205, 210, 225), "Endless Guard + Spin + Tools siap")
+UI.detail = mkLabel(22, 16, Enum.Font.Gotham, 10, Color3.fromRGB(205, 210, 225), "6-Layer Warga Guard + Spin + Tools")
 UI.stats  = mkLabel(40, 14, Enum.Font.GothamMedium, 9, Color3.fromRGB(150, 160, 185), "Lantai:0 | Tutup:0 | Spin:0 | Tool:0 | QTE:0")
 
 local function makeToggle(yPos, getText, getOn, onClick)
@@ -188,7 +188,7 @@ local function makeToggle(yPos, getText, getOn, onClick)
   table.insert(Conns, btn.Activated:Connect(function() onClick(); refresh() end))
 end
 
-makeToggle(104, function(on) return "Auto Pintu (Endless Safe): " .. (on and "ON" or "OFF") end,
+makeToggle(104, function(on) return "Auto Pintu (Warga Safe): " .. (on and "ON" or "OFF") end,
   function() return Cfg.autoDoor end, function()
     Cfg.autoDoor = not Cfg.autoDoor
     Dot.BackgroundColor3 = Cfg.autoDoor and Color3.fromRGB(90, 240, 135) or Color3.fromRGB(235, 95, 85)
@@ -251,7 +251,8 @@ local Door = { id = 0, open = false, openedAt = 0, prevRatio = 0, closing = fals
 local RS = {
   scene = nil, token = nil, at = 0, clockFn = nil, localStart = 0,
   liveEl = nil, liveStamp = 0, action = "IDLE", label = "Menunggu pintu terbuka...",
-  hasHuman = false, isFake = false, waitUntil = 0, specWait = 0, cueAt = 0.12, dangerAt = 4.5,
+  hasHuman = false, isFake = false, visibleAt = 0, interceptAt = nil,
+  waitUntil = 0, specWait = 0, cueAt = 0.18, dangerAt = 4.5,
   toolHoldUntil = 0, toolUsed = false, firstTry = 0, closeSent = 0,
   counted = false, impostorDone = false, resolved = false,
 }
@@ -279,6 +280,7 @@ local Step1251     = safeRequire("Step1251")
 local Ring31Mod    = safeRequire("Ring31")
 local Two32Mod     = safeRequire("Two32")
 local Toy30Mod     = safeRequire("Toy30")
+local People1229   = safeRequire("People1229")
 local Row30Data    = safeRequire("Row30Data")
 local DataMain     = safeRequire("Data")
 local Cast1225Data = safeRequire("Cast1225Data")
@@ -312,7 +314,7 @@ local INSIDE_SLOTS = {
   [1] = { 3 }, [2] = { 2, 4 }, [3] = { 2, 3, 4 }, [4] = { 1, 2, 4, 5 }, [5] = { 1, 2, 3, 4, 5 },
 }
 
--- 4. CLOCK PRESISI & DEEP HUMAN BOARDING SCANNER (ANTI TUTUP KECEPATAN)
+-- 4. CLOCK PRESISI (FIX PRE-ARRIVAL -30s..+60s) & DEEP HUMAN SCANNER
 local function pickClock(refAt)
   if type(refAt) ~= "number" or refAt <= 0 then return nil end
   local fns = {}
@@ -323,14 +325,16 @@ local function pickClock(refAt)
     table.insert(fns, function() local ok, v = pcall(Clock30.now); return ok and v or nil end)
   end
   table.insert(fns, function() local ok, v = pcall(Workspace.GetServerTimeNow, Workspace); return ok and v or nil end)
-  table.insert(fns, os.clock)
   table.insert(fns, tick)
+  table.insert(fns, os.clock)
+
   local best, bestDiff = nil, math.huge
   for _, fn in ipairs(fns) do
     local v = fn()
     if type(v) == "number" then
       local d = v - refAt
-      if d >= -1.5 and d <= 30.0 and math.abs(d) < bestDiff then
+      -- Paket CabinRadio bisa tiba hingga 20 detik SEBELUM pintu terbuka (d negatif)
+      if d >= -30.0 and d <= 60.0 and math.abs(d) < bestDiff then
         bestDiff, best = math.abs(d), fn
       end
     end
@@ -341,38 +345,48 @@ end
 local function resetFloor()
   RS.scene, RS.token, RS.action = nil, nil, "IDLE"
   RS.hasHuman, RS.isFake = false, false
+  RS.visibleAt, RS.interceptAt = 0, nil
   RS.waitUntil, RS.specWait, RS.toolHoldUntil, RS.firstTry = 0, 0, 0, 0
   RS.toolUsed, RS.resolved, RS.counted, RS.impostorDone = false, false, false, false
   RS.liveEl = nil
   table.clear(ToolState.usedSlots)
 end
 
-local function safeActMonster(sc)
-  if type(Acts1225) ~= "table" then return nil, false end
+-- Cek Acts1225 secara akurat: pisahkan act manusia aman (calm/Friends/Odd1225) vs act bermonster + waktu board warga
+local function inspectAct1225(sc)
+  if type(Acts1225) ~= "table" then return nil, false, 0, nil end
   local rawK = rawget(sc, "scene1225") or rawget(sc, "act1225")
   local key = type(rawK) == "table" and (rawK.id or rawK.key) or rawK
-  if type(key) ~= "string" or key == "" then return nil, false end
-  local isOdd = false
-  if type(Acts1225.odd) == "function" then
-    local okO, rO = pcall(Acts1225.odd, key)
-    isOdd = okO and rO == true
-  end
+  if type(key) ~= "string" or key == "" then return nil, false, 0, nil end
+
   if type(Acts1225.known) == "function" then
     local okK, rK = pcall(Acts1225.known, key)
-    if not okK or not rK then return nil, isOdd end
+    if not okK or not rK then return nil, false, 0, nil end
   end
-  local okI, info = pcall(function() return Acts1225.scenes and Acts1225.scenes[key] or nil end)
-  if not okI or type(info) ~= "table" then return nil, isOdd end
+
+  local info = nil
+  pcall(function() info = Acts1225.scenes and Acts1225.scenes[key] or nil end)
+  if type(info) ~= "table" and type(Acts1225.scene) == "function" then
+    pcall(function() info = Acts1225.scene(key) end)
+  end
+  if type(info) ~= "table" then return nil, false, 0, nil end
+
   local mf = rawget(info, "monster")
   local mid = type(mf) == "table" and mf.id or mf
   if type(mid) ~= "string" or mid == "" then mid = nil end
-  return mid, isOdd
+
+  local isCalm = (info.calm == true) or (mid == nil and sc.kind ~= "threat" and sc.kind ~= "chase")
+  local fps = (type(info.fps) == "number" and info.fps > 0) and info.fps or 24
+  local boardSec = (type(info.board) == "number" and info.board > 0) and (info.board / fps) or 0
+  local hitSec = (type(info.hitFrame) == "number" and info.hitFrame > 0) and (info.hitFrame / fps) or nil
+  return mid, isCalm, boardSec, hitSec
 end
 
 local function getStepOver(sc, entry)
   if type(Step1251) == "table" and type(Step1251.over) == "function" then
     local ok, v = pcall(Step1251.over, sc, entry)
-    if ok and type(v) == "number" and v > 0 then return v + 0.14 end
+    -- Hold1258.step di game asli adalah +0.25s di atas Step1251.over
+    if ok and type(v) == "number" and v > 0 then return v + 0.26 end
   end
   return 0
 end
@@ -390,44 +404,66 @@ local function isMonsterEntry(t)
   return type(cid) == "string" and string.sub(cid, 1, 1) == "M"
 end
 
-local function scanHumanBoardTimes(sc, isPureFake, in25)
+local function scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
   if isPureFake then return false, 0 end
   local hasHuman, maxB = false, 0
+
   local function addTime(tVal)
     if type(tVal) == "number" and tVal > 0 and tVal < 25 then
       hasHuman = true
       if tVal > maxB then maxB = tVal end
     end
   end
+
   local function checkEntry(entry)
     if type(entry) ~= "table" or isMonsterEntry(entry) then return end
-    local b, s = entry.boarded, entry.safe
+    local b, s, e = entry.boarded, entry.safe, entry.enter
     if type(b) == "number" and b > 0 then
       if not (sc.fake1225 and type(in25) == "number" and b >= in25 - 0.3) then
         addTime(b)
-        if type(s) == "number" and s > b and s <= b + 0.6 then addTime(s) end
+        if type(s) == "number" and s > b and s < (dAt - 0.08) then addTime(s) end
         addTime(getStepOver(sc, entry))
       end
-    elseif type(s) == "number" and s > 0 then
+    elseif type(s) == "number" and s > 0 and s < (dAt - 0.08) then
       addTime(s)
+      addTime(getStepOver(sc, entry))
+    elseif type(e) == "number" and e > 0 and e < (dAt - 0.15) and entry.guest ~= nil then
+      addTime(e + 0.35)
     end
   end
 
   if type(sc.arrivals) == "table" then
     for _, a in ipairs(sc.arrivals) do checkEntry(a) end
   end
-  if sc.guest ~= nil then
+  if type(sc.procession) == "table" then
+    for _, p in ipairs(sc.procession) do
+      if type(p) == "table" then checkEntry(p) end
+    end
+  end
+
+  if sc.guest ~= nil and not sc.interceptAt then
     local cid = type(sc.guest) == "table" and sc.guest.id or sc.guest
     if type(cid) ~= "string" or string.sub(cid, 1, 1) ~= "M" then
       if type(sc.boarded) == "number" and sc.boarded > 0 then
         addTime(sc.boarded)
-        if type(sc.safe) == "number" and sc.safe > sc.boarded and sc.safe <= sc.boarded + 0.6 then addTime(sc.safe) end
+        if type(sc.safe) == "number" and sc.safe > sc.boarded and sc.safe < (dAt - 0.08) then
+          addTime(sc.safe)
+        end
         addTime(getStepOver(sc, sc))
+      elseif type(sc.safe) == "number" and sc.safe > 0 and sc.safe < (dAt - 0.08) then
+        addTime(sc.safe)
+      elseif type(sc.enter) == "number" and sc.enter > 0 and sc.enter < (dAt - 0.15) then
+        addTime(sc.enter + 0.35)
       end
     end
   end
+
+  if type(actBoardSec) == "number" and actBoardSec > 0 then
+    addTime(actBoardSec + 0.22)
+  end
+
   for k, v in pairs(sc) do
-    if type(k) == "string" and not IGNORE_SUBKEYS[k] and k ~= "arrivals" and type(v) == "table" then
+    if type(k) == "string" and not IGNORE_SUBKEYS[k] and k ~= "arrivals" and k ~= "procession" and type(v) == "table" then
       checkEntry(v)
       for k2, v2 in pairs(v) do
         if (type(k2) == "number" or (type(k2) == "string" and not IGNORE_SUBKEYS[k2])) and type(v2) == "table" then
@@ -436,20 +472,23 @@ local function scanHumanBoardTimes(sc, isPureFake, in25)
       end
     end
   end
+
   if sc.toy30 and type(sc.free1231) == "number" and sc.free1231 > 0 then addTime(sc.free1231) end
-  if hasHuman and type(sc.delayedEntry) == "number" and sc.delayedEntry > maxB and sc.delayedEntry < 18 then
+  if hasHuman and type(sc.delayedEntry) == "number" and sc.delayedEntry > maxB and sc.delayedEntry < (dAt - 0.12) then
     addTime(sc.delayedEntry)
   end
-  for _, mod in ipairs({ Two32Mod, Toy30Mod }) do
+
+  for _, mod in ipairs({ Two32Mod, Toy30Mod, People1229 }) do
     if type(mod) == "table" then
-      for _, fnName in ipairs({ "boarded", "over", "last", "done" }) do
+      for _, fnName in ipairs({ "boarded", "over", "last", "done", "safe" }) do
         if type(mod[fnName]) == "function" then
           local ok, tv = pcall(mod[fnName], sc)
-          if ok and type(tv) == "number" and tv > 0 and tv < 20 then addTime(tv) end
+          if ok and type(tv) == "number" and tv > 0 and tv < (dAt - 0.08) then addTime(tv) end
         end
       end
     end
   end
+
   return hasHuman, maxB
 end
 
@@ -460,7 +499,7 @@ local function analyze(pkt, src)
   local pktAt, pktTok = rawget(pkt, "at"), rawget(pkt, "token")
 
   if RS.scene == sc then
-    if type(pktAt) == "number" and pktAt > 0 and RS.at <= 0 then
+    if type(pktAt) == "number" and pktAt > 0 and (RS.at <= 0 or RS.clockFn == nil) then
       RS.at = pktAt
       RS.clockFn = pickClock(pktAt)
     end
@@ -478,8 +517,14 @@ local function analyze(pkt, src)
   RS.localStart = (Door.open and Door.openedAt > 0) and Door.openedAt or os.clock()
   RS.resolved, RS.counted, RS.impostorDone, RS.toolUsed = false, false, false, false
   RS.toolHoldUntil, RS.firstTry, RS.closeSent = 0, 0, 0
+  RS.visibleAt = math.max(
+    type(sc.roomAt) == "number" and sc.roomAt or 0,
+    type(sc.entryDelay) == "number" and sc.entryDelay or 0
+  )
+  RS.interceptAt = type(sc.interceptAt) == "number" and sc.interceptAt or nil
   table.clear(ToolState.usedSlots)
 
+  -- 1. Minigame Impostor di dalam lift (Inside1235)
   if type(sc.inside1235) == "table" then
     RS.action, RS.hasHuman, RS.isFake, RS.dangerAt = "INSIDE", true, false, 13.0
     local bad = sc.inside1235.bad
@@ -488,56 +533,105 @@ local function analyze(pkt, src)
     return true
   end
 
+  local kind = sc.kind
+  local in25 = sc.inside1225
+  local actM, actCalm, actBoardSec, actHitSec = inspectAct1225(sc)
+
+  -- 2. PROTEKSI MUTLAK LANTAI AMAN / WARGA (FIX UTAMA!)
+  -- Di game asli: kind == "rescue" / "safe" / "empty", friend, calm1231, atau Act tanpa monster (Odd1225/Friends1226)
+  -- TIDAK BOLEH PERNAH DITUTUP meskipun ada monster bayangan/jendela atau fake1225 manusia asli!
+  local isGuaranteedSafe = (
+      (kind == "rescue" or kind == "safe" or kind == "empty" or kind == "human")
+      and type(in25) ~= "number"
+    )
+    or sc.emptyFloor == true
+    or (sc.friend ~= nil and sc.friend ~= false)
+    or (sc.calm1231 ~= nil and sc.calm1231 ~= false)
+    or actCalm
+
+  if isGuaranteedSafe then
+    RS.action, RS.hasHuman, RS.isFake, RS.waitUntil = "SAFE", true, false, 0
+    local gRaw = sc.guest
+    local gId = type(gRaw) == "table" and gRaw.id or gRaw
+    RS.label = "Warga Aman: " .. tostring(CastNames[gId] or gId or "Jangan Tutup!")
+    return true
+  end
+
+  -- 3. Deteksi Monster & Penyamaran Murni (HANYA saat kind == "threat" / tanpa warga)
   local rawM = sc.monster
   local mId = type(rawM) == "table" and rawM.id or rawM
   if type(mId) ~= "string" or mId == "" then mId = nil end
-  local actM, actOdd = safeActMonster(sc)
   if not mId and actM then mId = actM end
 
-  local kind, in25 = sc.kind, sc.inside1225
-  local hasArrivals = type(sc.arrivals) == "table" and #sc.arrivals > 0
-  local isPureFake = (sc.fake1225 and not hasArrivals)
-    or sc.lie == true or sc.disguise ~= nil or sc.decoy1225 ~= nil or sc.mimicAt ~= nil
+  local hasArrivals = (type(sc.arrivals) == "table" and #sc.arrivals > 0)
+    or (type(sc.procession) == "table" and #sc.procession > 0)
 
-  local hasHuman, maxB = scanHumanBoardTimes(sc, isPureFake, in25)
-
-  local isSafeKind = (kind == "safe" or kind == "rescue" or kind == "human") and not isPureFake and mId == nil
-  local isThreat = false
-  if not isSafeKind then
-    isThreat = (mId ~= nil) or kind == "threat" or kind == "chase"
-      or isPureFake or (sc.fake1225 and true or false)
-      or sc.bait1227 ~= nil or sc.special == "intercept"
-      or sc.pursuer ~= nil or sc.chase1230 ~= nil
-      or sc.run1225 ~= nil or sc.rush1225 ~= nil
-      or sc.door1224 ~= nil or sc.back1236 == true or actOdd
-  end
+  local isThreatKind = (kind == "threat" or kind == nil)
+  local isPureFake = isThreatKind and not hasArrivals and (
+    (sc.fake1225 and kind == "threat")
+    or (sc.lie ~= nil and sc.lie ~= false)
+    or (sc.disguise ~= nil and sc.disguise ~= false)
+    or (sc.decoy1225 ~= nil and sc.decoy1225 ~= false)
+    or type(sc.mimicAt) == "number"
+  )
 
   local dAt = (type(sc.danger) == "number" and sc.danger > 0) and sc.danger
     or (type(sc.deadline) == "number" and sc.deadline > 0) and sc.deadline
-    or (type(sc.limit) == "number" and sc.limit > 0) and sc.limit or 4.2
+    or (type(sc.limit) == "number" and sc.limit > 0) and sc.limit
+    or actHitSec
+    or 4.2
   if isPureFake and type(sc.enter) == "number" and sc.enter > 0 and sc.enter < dAt then dAt = sc.enter end
   if sc.fake1225 and type(in25) == "number" and in25 > 0 and in25 < dAt then dAt = in25 end
   RS.dangerAt = dAt
 
+  -- 4. Scan lengkap waktu masuk seluruh warga
+  local hasHuman, maxB = scanHumanBoardTimes(sc, isPureFake, in25, dAt, actBoardSec)
+
+  -- Jika server menandai kind == "chase" (kecuali back1236 / interceptAt), PASTI ada warga lebih dulu!
+  if kind == "chase" and not sc.back1236 and not sc.interceptAt then
+    hasHuman = true
+    if maxB <= 0 then
+      maxB = (type(sc.enter) == "number" and sc.enter > 0 and (sc.enter + 0.35)) or math.max(0.8, dAt - 0.65)
+    end
+  end
+
+  local isThreat = (mId ~= nil)
+    or kind == "threat" or kind == "chase"
+    or isPureFake
+    or (sc.fake1225 and type(in25) == "number")
+    or sc.special == "intercept"
+    or sc.pursuer ~= nil or sc.chase1230 ~= nil
+    or sc.run1225 ~= nil or sc.rush1225 ~= nil
+    or sc.door1224 ~= nil or sc.back1236 == true
+
   local spWait = 0
-  if type(sc.interceptAt) == "number" and sc.interceptAt > 0 then spWait = math.max(spWait, sc.interceptAt + 0.08) end
+  if type(sc.interceptAt) == "number" and sc.interceptAt > 0 then
+    spWait = math.max(spWait, sc.interceptAt + 0.12)
+  end
   if type(sc.free1231) == "number" and sc.free1231 > 0 and sc.free1231 < dAt - 0.15 then
-    spWait = math.max(spWait, sc.free1231 + 0.05)
+    spWait = math.max(spWait, sc.free1231 + 0.10)
   end
   RS.specWait = spWait
 
-  local cue = (type(sc.sees1225) == "number" and sc.sees1225 > 0 and (sc.sees1225 + 0.12))
-    or (type(sc.sees) == "number" and sc.sees > 0 and (sc.sees + 0.12))
-    or (type(sc.reveal1225) == "number" and sc.reveal1225 > 0 and (sc.reveal1225 + 0.10))
-    or math.min(0.45, dAt * 0.28)
-  RS.cueAt = math.clamp(cue, 0.10, math.max(0.12, dAt - 0.65))
+  local cue = (type(sc.sees1225) == "number" and sc.sees1225 > 0 and (sc.sees1225 + 0.14))
+    or (type(sc.sees) == "number" and sc.sees > 0 and (sc.sees + 0.14))
+    or (type(sc.reveal1225) == "number" and sc.reveal1225 > 0 and (sc.reveal1225 + 0.12))
+    or math.min(0.48, dAt * 0.30)
+  RS.cueAt = math.clamp(cue, 0.18, math.max(0.20, dAt - 0.60))
 
   local mLabel = CastNames[mId] or mId or (isPureFake and "Mimic/Penyamaran") or "Anomali"
   RS.hasHuman, RS.isFake = hasHuman, isPureFake
 
   if hasHuman and isThreat then
     RS.action = "CHASE"
-    RS.waitUntil = math.max(maxB + 0.05, math.min(maxB + 0.16, dAt - 0.18), spWait)
+    -- Tempatkan titik tutup di tengah-aman antara warga selesai masuk & batas danger (kebal lag/ping HP!)
+    local gap = math.max(0, dAt - maxB)
+    local pad = math.clamp(gap * 0.48, 0.24, 0.48)
+    local target = math.min(maxB + pad, dAt - 0.20)
+    if target < maxB + 0.14 then
+      target = math.min(maxB + 0.14, dAt - 0.12)
+    end
+    RS.waitUntil = math.max(target, spWait)
     RS.label = string.format("Tunggu warga (%.2fs) -> Tutup (%s)", RS.waitUntil, tostring(mLabel))
   elseif isThreat then
     RS.action, RS.waitUntil = "THREAT", spWait
@@ -546,23 +640,29 @@ local function analyze(pkt, src)
     RS.action, RS.waitUntil = "SAFE", 0
     local gRaw = sc.guest
     local gId = type(gRaw) == "table" and gRaw.id or gRaw
-    RS.label = hasHuman and ("Warga Aman: " .. tostring(CastNames[gId] or gId or "Penumpang")) or "Lantai Aman / Kosong"
+    RS.label = "Warga Aman: " .. tostring(CastNames[gId] or gId or "Penumpang")
   end
   return true
 end
 
 local function getElapsed()
-  if RS.liveEl ~= nil and (os.clock() - RS.liveStamp) < 0.22 then
+  if RS.liveEl ~= nil and (os.clock() - RS.liveStamp) < 0.25 then
     return RS.liveEl + (os.clock() - RS.liveStamp)
+  end
+  if RS.at > 0 and not RS.clockFn then
+    RS.clockFn = pickClock(RS.at)
   end
   if RS.clockFn and RS.at > 0 then
     local v = RS.clockFn()
     if type(v) == "number" then
       local el = v - RS.at
-      if el >= -0.5 and el < 35 then return el end
+      if el >= -1.0 and el < 40 then return el end
     end
   end
-  return os.clock() - RS.localStart
+  if Door.open and Door.openedAt > 0 then
+    return os.clock() - Door.openedAt
+  end
+  return 0
 end
 
 -- 5. HOOK MODUL CTE (RING31 + HOLD1258 + THINGS1231 + SLOT1231 + HEAL32)
@@ -692,7 +792,7 @@ for _, pair in ipairs({ { "Things1231", "things" }, { "Slot1231", "slot" }, { "H
   end)
 end
 
--- 6. CACHE CABIN, UNIVERSAL BUTTON CLICK & 4-LAPIS PENJAGA WARGA
+-- 6. CACHE CABIN, UNIVERSAL BUTTON CLICK & 6-LAPIS PENJAGA WARGA REAL-TIME
 local CachedCabin = nil
 local function getCabin()
   if CachedCabin and CachedCabin.Parent then return CachedCabin end
@@ -789,27 +889,52 @@ local function getDoorState(cab)
   return ratio, (closingMotion or rideClosing), ld
 end
 
-local HUMAN_SPRITES = { "Guest1", "Guest2", "Guest3", "Toy30Man1", "Toy30Man2", "Toy30Man3", "Toy30Man4", "Toy30Man5" }
+local HUMAN_SPRITES  = { "Guest1", "Guest2", "Guest3", "Toy30Man1", "Toy30Man2", "Toy30Man3", "Toy30Man4", "Toy30Man5" }
+local HUMAN_CONTACTS = { "Guest1Contact", "Guest2Contact", "Guest3Contact" }
+local RING_SAMPLE    = { "Dot1", "Dot8", "Dot16", "Dot32", "Dot40" }
 
 local function isWargaStillBoarding(cab, el)
-  if RS.isFake or el >= (RS.dangerAt - 0.19) then return false end
+  if RS.isFake then return false end
+  if RS.interceptAt and el >= (RS.interceptAt + 0.10) then return false end
+  if el >= (RS.dangerAt - 0.16) then return false end
+
+  -- Lapis 1: Fungsi asli Ring31.waits(scene, elapsed)
   if RS.scene and type(Ring31Mod) == "table" and type(Ring31Mod.waits) == "function" then
     local okW, waiting = pcall(Ring31Mod.waits, RS.scene, el)
     if okW and waiting == true then return true end
   end
+
+  -- Lapis 2: Status teks besar Ring31 ("in" = biarkan masuk!)
+  if Live.ring and Live.ring.said == "in" then
+    return true
+  end
+
+  -- Lapis 3: Warga belum keluar dari pintu samping / delay koridor (roomAt / entryDelay)
+  if RS.hasHuman and RS.visibleAt > 0 and el < (RS.visibleAt + 0.35) then
+    return true
+  end
+
   if not cab then return false end
 
+  -- Lapis 4: Ikon Hud.Cabin.Wait menyala
   local hud = cab:FindFirstChild("Hud")
   local hCab = hud and hud:FindFirstChild("Cabin")
   local waitIcon = hCab and hCab:FindFirstChild("Wait")
   if waitIcon and waitIcon.Visible then return true end
 
-  if RS.hasHuman or (RS.scene and (RS.scene.boarded or RS.scene.arrivals)) then
+  -- Khusus lantai campuran warga asli + fake kedua (fake1225 + inside1225): setelah warga asli masuk, tutup sebelum fake kedua!
+  local fakeSecondPhase = RS.scene and RS.scene.fake1225 and type(RS.scene.inside1225) == "number" and el >= RS.waitUntil
+  if fakeSecondPhase then
+    return false
+  end
+
+  -- Lapis 5: Ring31 muncul & titiknya belum berubah HIJAU
+  if RS.hasHuman or (RS.scene and RS.scene.kind ~= "threat") then
     local rFrame = cab:FindFirstChild("Ring31")
     if rFrame and rFrame.Visible then
       local hasGreen = false
-      for _, dName in ipairs({ "Dot1", "Dot15", "Dot30" }) do
-        local d = rFrame:FindFirstChild(dName)
+      for i = 1, #RING_SAMPLE do
+        local d = rFrame:FindFirstChild(RING_SAMPLE[i])
         if d and d:IsA("Frame") then
           local c = d.BackgroundColor3
           if c.G > 0.84 and c.R < 0.58 then hasGreen = true; break end
@@ -819,7 +944,8 @@ local function isWargaStillBoarding(cab, el)
     end
   end
 
-  if el < (RS.dangerAt - 0.23) then
+  -- Lapis 6: Sensor visual sprite warga & bayangan kaki warga di koridor (Landing.World)
+  if el < (RS.dangerAt - 0.18) then
     local c1 = cab:FindFirstChild("Cabin")
     local op = c1 and c1:FindFirstChild("Opening")
     local ld = op and op:FindFirstChild("Landing")
@@ -827,7 +953,13 @@ local function isWargaStillBoarding(cab, el)
     if world then
       for i = 1, #HUMAN_SPRITES do
         local sp = world:FindFirstChild(HUMAN_SPRITES[i])
-        if sp and sp:IsA("ImageLabel") and sp.Visible and sp.Image ~= "" and sp.ImageTransparency < 0.82 then
+        if sp and sp:IsA("ImageLabel") and sp.Visible and sp.Image ~= "" and sp.ImageTransparency < 0.88 then
+          return true
+        end
+      end
+      for i = 1, #HUMAN_CONTACTS do
+        local ct = world:FindFirstChild(HUMAN_CONTACTS[i])
+        if ct and ct:IsA("GuiObject") and ct.Visible then
           return true
         end
       end
@@ -889,7 +1021,7 @@ end
 local function tryUseBottomTools(cab, el)
   if not Cfg.autoTools or not cab or RS.toolUsed then return false end
   if RS.action ~= "THREAT" and RS.action ~= "CHASE" then return false end
-  if el < 0.16 or el > (RS.dangerAt - 0.52) then return false end
+  if el < 0.18 or el > (RS.dangerAt - 0.52) then return false end
   local nowC = os.clock()
   if nowC - ToolState.lastTry < 0.28 then return false end
 
@@ -1188,15 +1320,15 @@ local function updatePanel(el, ratio, spinVis)
   elseif not Door.open and RS.action == "IDLE" then
     UI.badge.Text = "[SIAGA] Menunggu Lantai Berikutnya"
     UI.badge.TextColor3 = Color3.fromRGB(135, 215, 255)
-    UI.detail.Text = string.format("Pintu: %.0f%% | Endless Guard Aktif", ratio * 100)
+    UI.detail.Text = string.format("Pintu: %.0f%% | 6-Layer Warga Guard", ratio * 100)
   elseif RS.action == "SAFE" then
-    UI.badge.Text = "[AMAN] Jangan Tutup Pintu"
+    UI.badge.Text = "[AMAN - WARGA] Jangan Tutup!"
     UI.badge.TextColor3 = Color3.fromRGB(105, 245, 145)
     UI.detail.Text = RS.label
   elseif RS.action == "CHASE" then
     UI.badge.Text = el < RS.waitUntil and "[TUNGGU WARGA MASUK...]" or "[TUTUP SEKARANG!]"
     UI.badge.TextColor3 = Color3.fromRGB(255, 205, 85)
-    UI.detail.Text = string.format("t=%.1fs | Warga:%.1fs | Bahaya:%.1fs", el, RS.waitUntil, RS.dangerAt)
+    UI.detail.Text = string.format("t=%.1fs | Tutup:%.1fs | Bahaya:%.1fs", el, RS.waitUntil, RS.dangerAt)
   elseif RS.action == "INSIDE" then
     UI.badge.Text = "[IMPOSTOR] Siapa Bukan Manusia?"
     UI.badge.TextColor3 = Color3.fromRGB(235, 140, 255)
@@ -1223,12 +1355,22 @@ table.insert(Conns, RunService.RenderStepped:Connect(function()
       Door.open, Door.id, Door.openedAt, Door.needGc = true, Door.id + 1, os.clock(), true
       if RS.resolved or isClosing then
         resetFloor()
-      elseif RS.scene ~= nil and RS.at <= 0 then
+      else
+        -- Sinkron ulang clock saat pintu benar-benar mulai terbuka agar tidak lompat +2 detik!
         RS.localStart = Door.openedAt
+        if RS.at > 0 and not RS.clockFn then
+          RS.clockFn = pickClock(RS.at)
+        end
       end
     elseif ratio <= 0.03 and Door.open then
       Door.open, Door.needGc = false, false
-      resetFloor()
+      -- Jangan hapus scene masa depan yang baru tiba untuk lantai berikutnya (el < -0.15)
+      if RS.scene ~= nil then
+        local preEl = (RS.clockFn and RS.at > 0) and ((RS.clockFn() or 0) - RS.at) or 99
+        if preEl > -0.15 then
+          resetFloor()
+        end
+      end
     end
     Door.closing = isClosing
 
@@ -1260,9 +1402,9 @@ table.insert(Conns, RunService.RenderStepped:Connect(function()
     if Cfg.autoDoor and Door.open and RS.scene ~= nil and not RS.resolved then
       if Live.ride and Live.ride.scene == RS.scene and Live.ride.verdict ~= nil then
         RS.resolved = true
-      elseif not isClosing and ratio > 0.24 then
+      elseif not isClosing and ratio > 0.32 and (os.clock() - Door.openedAt) >= 0.18 then
         if RS.action == "THREAT" then
-          local target = Cfg.humanize and math.max(RS.cueAt, RS.waitUntil) or math.max(0.12, RS.waitUntil)
+          local target = Cfg.humanize and math.max(RS.cueAt, RS.waitUntil) or math.max(0.20, RS.waitUntil)
           local toolWait = (os.clock() < RS.toolHoldUntil) and (el < RS.dangerAt - 0.28)
           if el >= target and not toolWait and not isWargaStillBoarding(cab, el) then
             if RS.firstTry == 0 then RS.firstTry = os.clock() end
@@ -1285,6 +1427,6 @@ table.insert(Conns, RunService.RenderStepped:Connect(function()
 
     updatePanel(el, ratio, spinVis)
   end, function(err)
-    warn("[AutoLift v4.0 Error]", err)
+    warn("[AutoLift v4.1 Error]", err)
   end)
 end))
