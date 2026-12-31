@@ -1,7 +1,8 @@
 -- ============================================================================
--- DON'T CLOSE THE ELEVATOR — AUTO TUTUP LIFT & ANTI-ANOMALI v2.0 (STANDALONE)
+-- DON'T CLOSE THE ELEVATOR — AUTO TUTUP LIFT & ANTI-ANOMALI v3.0 (STANDALONE)
 -- PlaceId : 76598328332552
--- Platform: Mobile (HP) & PC | Solo & Multiplayer | Multi-Engine Hook + GC
+-- Fix v3  : Anti Ping-Pong Scene Lock, Weak SeenScenes, Door-Cycle Watchdog,
+--           Fake1225/Mimic Detection, Upvalue + Fast On-Demand GC (HP & PC)
 -- ============================================================================
 
 local Env = (type(getgenv) == "function" and getgenv()) or _G
@@ -28,13 +29,17 @@ if not LocalPlayer then
     LocalPlayer = Players.LocalPlayer
 end
 
+local getUpvaluesFn = (type(debug) == "table" and type(debug.getupvalues) == "function" and debug.getupvalues)
+    or (type(getupvalues) == "function" and getupvalues)
+    or nil
+
 -- ============================================================================
--- 1. KONFIGURASI & STATE
+-- 1. KONFIGURASI & STATE UTAMA
 -- ============================================================================
 local Config = {
-    autoDoor = true,       -- Auto tutup saat anomali & tahan saat manusia masuk
+    autoDoor = true,       -- Auto tutup saat anomali & tunggu warga asli masuk
     humanize = false,      -- false = Instan (~0.05s), true = Natural (tunggu cue)
-    autoQTE = true,        -- Auto tap Hold1258 / Fight1236 / Push1225 / Inside1235
+    autoQTE = true,        -- Auto spam QTE (Hold1258 / Fight1236 / Push1225) & Impostor
     autoSkip = false,      -- Auto skip radio briefing awal (Incident)
     minimized = false,
 }
@@ -42,23 +47,41 @@ local Config = {
 local Alive = true
 local Connections = {}
 local Restorers = {}
+
+-- Weak-keyed set untuk setiap tabel scene unik: bebas ping-pong & tetap jalan saat Retry/Revive!
+local SeenScenes = setmetatable({}, { __mode = "k" })
+
 local Stats = {
+    floors = 0,
     closed = 0,
     saved = 0,
     qte = 0,
-    impostor = 0,
 }
 
 local LiveRefs = {
-    ride = nil,     -- Master ride state (left, right, token, at, scene, closing, verdict)
-    radio = nil,    -- CabinRadio instance (startPacket = { token, at, scene })
-    inside = nil,   -- Inside1235 instance (token, q, at, tap)
-    hud = nil,      -- Hud instance (close, mode, send)
-    source = "Menunggu...",
+    ride = nil,
+    radio = nil,
+    inside = nil,
+    hold = nil,
+    hud = nil,
+    nowFn = nil,
+    controllers = {},
+    source = "Siaga",
+}
+
+local DoorCycle = {
+    id = 0,
+    isOpen = false,
+    openedAt = 0,
+    prevRatio = 0,
+    closingMotion = false,
+    analyzedCycle = -1,
+    gcScanRequested = false,
+    lastGcScan = 0,
 }
 
 -- ============================================================================
--- 2. MUAT DATA STATIS CTE
+-- 2. MUAT DATA STATIS CTE (AMAN DENGAN PCALL)
 -- ============================================================================
 local CTE = ReplicatedStorage:WaitForChild("CTE", 15)
 local Channel = CTE and CTE:FindFirstChild("Channel")
@@ -146,13 +169,19 @@ local INSIDE_SLOTS = {
 }
 
 -- ============================================================================
--- 3. PEMBACA WAKTU PRESISI MULTI-SUMBER (ANTI SALAH CLOCK)
+-- 3. PEMBACA WAKTU PRESISI (MENDUKUNG d.now() GAME ASLI & Clock30)
 -- ============================================================================
 local function pickClockGetter(refAt)
     if type(refAt) ~= "number" or refAt <= 0 then
         return nil
     end
     local candidates = {}
+    if type(LiveRefs.nowFn) == "function" then
+        table.insert(candidates, function()
+            local ok, v = pcall(LiveRefs.nowFn)
+            return ok and v or nil
+        end)
+    end
     if type(Clock30) == "table" and type(Clock30.now) == "function" then
         table.insert(candidates, function()
             local ok, v = pcall(Clock30.now)
@@ -172,7 +201,7 @@ local function pickClockGetter(refAt)
         local v = fn()
         if type(v) == "number" then
             local diff = v - refAt
-            if diff >= -1.0 and diff <= 30.0 and math.abs(diff) < bestDiff then
+            if diff >= -1.5 and diff <= 25.0 and math.abs(diff) < bestDiff then
                 bestDiff = math.abs(diff)
                 bestFn = fn
             end
@@ -182,53 +211,139 @@ local function pickClockGetter(refAt)
 end
 
 -- ============================================================================
--- 4. ANALISIS SCENE LANTAI (SAFE / CHASE / THREAT / INSIDE1235)
+-- 4. ANALISIS SCENE LANTAI (SESUAI RING31 + DIRECTOR + ACTS1225)
 -- ============================================================================
 local RoundState = {
     token = nil,
     at = 0,
     clockFn = nil,
     localStart = 0,
+    analyzedAt = 0,
     liveElapsed = nil,
     liveElapsedStamp = 0,
     scene = nil,
-    action = "IDLE",       -- "SAFE" | "CHASE" | "THREAT" | "INSIDE"
-    label = "Menunggu lantai dimulai...",
+    action = "IDLE",       -- "IDLE" | "SAFE" | "CHASE" | "THREAT" | "INSIDE"
+    label = "Menunggu pintu terbuka...",
     waitHumanUntil = 0,
     specialWait = 0,
     cueAt = 0.08,
     dangerAt = 4.5,
+    firstTryAt = 0,
     closeSentAt = 0,
     closedCounted = false,
     impostorTapped = false,
     resolved = false,
 }
 
+local function clearCurrentFloorState()
+    RoundState.token = nil
+    RoundState.scene = nil
+    RoundState.action = "IDLE"
+    RoundState.resolved = false
+    RoundState.closedCounted = false
+    RoundState.impostorTapped = false
+    RoundState.firstTryAt = 0
+end
+
 local function describeCast(id)
+    if type(id) == "table" then
+        id = id.id
+    end
     if not id then return nil end
     return CastNames[id] or tostring(id)
 end
 
-local function analyzeEncounter(packet, sourceTag)
-    if type(packet) ~= "table" or type(packet.scene) ~= "table" then
-        return
+local function safeGetActInfo(sc)
+    if type(Acts1225) ~= "table" then
+        return nil, nil, false
     end
-    local sc = packet.scene
-    local tok = packet.token or sc.token or sc
-    if RoundState.token == tok and RoundState.scene == sc then
-        return
+    local rawKey = rawget(sc, "scene1225") or rawget(sc, "act1225")
+    local key = type(rawKey) == "table" and (rawKey.id or rawKey.key) or rawKey
+    if type(key) ~= "string" or key == "" then
+        return nil, nil, false
     end
 
+    local isOdd = false
+    if type(Acts1225.odd) == "function" then
+        local okOdd, oddRes = pcall(Acts1225.odd, key)
+        isOdd = okOdd and oddRes == true
+    end
+
+    local known = true
+    if type(Acts1225.known) == "function" then
+        local okKnown, kRes = pcall(Acts1225.known, key)
+        known = okKnown and kRes == true
+    end
+    if not known then
+        return nil, nil, isOdd
+    end
+
+    local okInfo, info = pcall(function()
+        return Acts1225.scenes and Acts1225.scenes[key] or nil
+    end)
+    if not okInfo or type(info) ~= "table" then
+        return nil, nil, isOdd
+    end
+
+    local mField = rawget(info, "monster")
+    local mId = type(mField) == "table" and mField.id or mField
+    if type(mId) ~= "string" or mId == "" then
+        mId = nil
+    end
+    return info, mId, isOdd
+end
+
+local function analyzeEncounter(packet, sourceTag)
+    if type(packet) ~= "table" then
+        return false
+    end
+    local sc = rawget(packet, "scene")
+    if type(sc) ~= "table" then
+        return false
+    end
+
+    local pktTok = rawget(packet, "token") or rawget(sc, "token")
+    local pktAt = tonumber(rawget(packet, "at")) or tonumber(rawget(sc, "at")) or 0
+
+    -- Jika tabel scene ini sudah sedang aktif di RoundState, cukup lengkapi token/at tanpa reset timer!
+    if RoundState.scene == sc then
+        if pktTok ~= nil and (RoundState.token == nil or RoundState.token == sc) then
+            RoundState.token = pktTok
+        end
+        if pktAt > 0 and RoundState.at == 0 then
+            RoundState.at = pktAt
+            RoundState.clockFn = pickClockGetter(pktAt)
+        end
+        return false
+    end
+
+    -- ANTI PING-PONG: Tolak tabel scene lama yang sudah pernah diproses di lantai sebelumnya!
+    if SeenScenes[sc] then
+        return false
+    end
+
+    -- Tolak paket yang sudah memiliki verdict selesai (sisa lantai lama di GC)
+    if rawget(packet, "verdict") ~= nil then
+        SeenScenes[sc] = true
+        return false
+    end
+
+    SeenScenes[sc] = true
     if sourceTag then
         LiveRefs.source = sourceTag
     end
 
-    RoundState.token = tok
+    Stats.floors += 1
+    DoorCycle.analyzedCycle = DoorCycle.id
+
+    RoundState.token = pktTok or sc
     RoundState.scene = sc
-    RoundState.at = tonumber(packet.at) or tonumber(sc.at) or 0
-    RoundState.clockFn = pickClockGetter(RoundState.at)
+    RoundState.at = pktAt
+    RoundState.clockFn = pickClockGetter(pktAt)
     RoundState.localStart = os.clock()
+    RoundState.analyzedAt = os.clock()
     RoundState.liveElapsed = nil
+    RoundState.firstTryAt = 0
     RoundState.closeSentAt = 0
     RoundState.closedCounted = false
     RoundState.impostorTapped = false
@@ -236,77 +351,65 @@ local function analyzeEncounter(packet, sourceTag)
     RoundState.waitHumanUntil = 0
     RoundState.specialWait = 0
 
-    local danger = tonumber(sc.danger) or 4.5
+    local danger = tonumber(rawget(sc, "danger"))
+        or tonumber(rawget(sc, "inside1225"))
+        or tonumber(rawget(sc, "enter"))
+        or 4.5
+    if rawget(sc, "fake1225") and tonumber(rawget(sc, "inside1225")) then
+        danger = math.min(danger, tonumber(rawget(sc, "inside1225")))
+    end
     RoundState.dangerAt = danger
 
-    local cue = tonumber(sc.revealAt) or tonumber(sc.tellAt) or tonumber(sc.cueAt) or 0.45
+    local cue = tonumber(rawget(sc, "revealAt"))
+        or tonumber(rawget(sc, "tellAt"))
+        or tonumber(rawget(sc, "cueAt"))
+        or 0.42
     RoundState.cueAt = math.clamp(cue, 0.05, math.max(0.08, danger - 0.65))
 
-    -- 1) Event Impostor di Dalam Kabin ("WHO IS NOT HUMAN?")
-    if type(sc.inside1235) == "table" then
+    -- 1) Event Impostor di Dalam Kabin ("WHO IS NOT HUMAN?" / Inside1235)
+    local insideData = rawget(sc, "inside1235")
+    if type(insideData) == "table" then
         RoundState.action = "INSIDE"
-        local badIdx = tonumber(sc.inside1235.bad) or 0
-        local castCount = type(sc.inside1235.cast) == "table" and #sc.inside1235.cast or 0
+        local badIdx = tonumber(insideData.bad) or 0
+        local castCount = type(insideData.cast) == "table" and #insideData.cast or 0
         local map = INSIDE_SLOTS[castCount]
         local slotNum = (map and map[badIdx]) or badIdx
-        RoundState.label = string.format("IMPOSTOR KABIN -> Penumpang #%d (Slot %d)", badIdx, slotNum)
-        return
+        RoundState.label = string.format("IMPOSTOR KABIN -> #%d (Slot %d)", badIdx, slotNum)
+        return true
     end
 
-    -- Cek info tambahan dari Acts1225
-    local actInfo = nil
-    local actIsOdd = false
-    if sc.act1225 and type(Acts1225) == "table" then
-        local key = type(sc.act1225) == "table" and (sc.act1225.id or sc.act1225.key) or sc.act1225
-        if key and type(Acts1225.scenes) == "table" then
-            actInfo = Acts1225.scenes[key]
-        end
-        if key and type(Acts1225.odd) == "function" then
-            local ok, oddRes = pcall(Acts1225.odd, key)
-            actIsOdd = ok and oddRes == true
-        end
-    end
+    local actInfo, actMonsterId, actIsOdd = safeGetActInfo(sc)
+    local kind = rawget(sc, "kind")
+    local rawMonster = rawget(sc, "monster")
+    local monsterId = (type(rawMonster) == "table" and rawMonster.id or rawMonster) or actMonsterId
+    local guestId = rawget(sc, "guest")
 
-    local kind = sc.kind
-    local monsterId = sc.monster or (actInfo and actInfo.monster)
-    local guestId = sc.guest
-
-    -- 2) Lantai Kosong / Aman / Gertakan Palsu
-    if sc.emptyFloor or kind == "empty" then
+    -- 2) Lantai Kosong / Koridor Tenang
+    if rawget(sc, "emptyFloor") == true or kind == "empty" then
         RoundState.action = "SAFE"
         RoundState.label = "Lantai Kosong — Biarkan Terbuka"
-        return
+        return true
     end
 
-    if sc.calm1231 then
+    if rawget(sc, "calm1231") == true then
         RoundState.action = "SAFE"
         RoundState.label = "Koridor Tenang — Aman"
-        return
+        return true
     end
 
-    if sc.fake1225 and kind ~= "threat" and monsterId == nil then
-        RoundState.action = "SAFE"
-        RoundState.label = "Gertakan Palsu (Fake) — Jangan Tutup!"
-        return
-    end
-
-    if (actIsOdd or (actInfo and actInfo.calm)) and kind ~= "threat" and monsterId == nil then
-        RoundState.action = "SAFE"
-        RoundState.label = "Kejadian Aneh Aman — Jangan Tutup!"
-        return
-    end
-
-    -- 3) Hitung waktu masuk penumpang asli (jika ada warga yang harus diselamatkan dulu)
+    -- 3) Hitung warga manusia asli sesuai rumus resmi Ring31.waits
     local maxBoardTime = 0
     local realHumanCount = 0
+    local arrivals = rawget(sc, "arrivals")
+    local isFake1225 = rawget(sc, "fake1225") == true
+    local inside1225 = tonumber(rawget(sc, "inside1225"))
 
-    if type(sc.arrivals) == "table" and #sc.arrivals > 0 then
-        local fakeCutoff = tonumber(sc.inside1225)
-        for _, arr in ipairs(sc.arrivals) do
+    if type(arrivals) == "table" and #arrivals > 0 then
+        for _, arr in ipairs(arrivals) do
             if type(arr) == "table" then
                 local b = tonumber(arr.boarded) or tonumber(arr.at) or 0
-                local isFakeWalker = arr.fake or arr.monster or arr.threat
-                if sc.fake1225 and fakeCutoff and b >= (fakeCutoff - 0.3) then
+                local isFakeWalker = (arr.fake == true) or (arr.monster ~= nil) or (arr.threat == true)
+                if isFake1225 and inside1225 and b >= (inside1225 - 0.3) then
                     isFakeWalker = true
                 end
                 if not isFakeWalker and b > 0 then
@@ -319,64 +422,83 @@ local function analyzeEncounter(packet, sourceTag)
         end
     end
 
-    local isTrickGuest = sc.fake1225 or sc.lie or sc.disguise or sc.decoy1225
-        or (sc.special == "intercept" and sc.interceptAt ~= nil)
+    local isTrickSingleGuest = isFake1225
+        or (rawget(sc, "lie") ~= nil)
+        or (rawget(sc, "disguise") ~= nil)
+        or (rawget(sc, "decoy1225") ~= nil)
+        or (rawget(sc, "bait1227") ~= nil)
+        or (rawget(sc, "special") == "intercept" and rawget(sc, "interceptAt") ~= nil)
 
-    if realHumanCount == 0 and guestId ~= nil and not isTrickGuest then
-        local b = tonumber(sc.boarded)
+    if arrivals == nil and guestId ~= nil and not isTrickSingleGuest then
+        local b = tonumber(rawget(sc, "boarded"))
         if not b and actInfo and tonumber(actInfo.board) then
             local fps = tonumber(actInfo.fps) or 12
             b = tonumber(actInfo.board) / math.max(1, fps)
         end
-        if b and b > 0 and (kind == "chase" or kind == "board" or kind == "safe" or monsterId == nil or b < danger - 0.12) then
+        if b and b > 0 then
             realHumanCount = 1
             maxBoardTime = b
         end
     end
 
-    if sc.interceptAt and tonumber(sc.interceptAt) then
-        RoundState.specialWait = math.max(RoundState.specialWait, tonumber(sc.interceptAt) + 0.12)
+    local interceptAt = tonumber(rawget(sc, "interceptAt"))
+    if interceptAt and interceptAt > 0 then
+        RoundState.specialWait = math.max(RoundState.specialWait, interceptAt + 0.09)
     end
-    if sc.free1231 and tonumber(sc.free1231) then
-        RoundState.specialWait = math.max(RoundState.specialWait, tonumber(sc.free1231) + 0.06)
+    local free1231 = tonumber(rawget(sc, "free1231"))
+    if free1231 and free1231 > 0 then
+        RoundState.specialWait = math.max(RoundState.specialWait, free1231 + 0.05)
     end
-    if RoundState.specialWait >= danger - 0.22 then
-        RoundState.specialWait = math.max(0, danger - 0.32)
+    if RoundState.specialWait >= danger - 0.20 then
+        RoundState.specialWait = math.max(0, danger - 0.30)
     end
 
-    -- 4) Tentukan SAFE / CHASE / THREAT
-    local hasThreat = (kind == "threat") or (kind == "chase") or (monsterId ~= nil)
-        or (sc.fake1225 == true and realHumanCount > 0)
-        or (isTrickGuest == true)
-        or (actInfo ~= nil and not actIsOdd and not actInfo.calm and realHumanCount == 0)
+    -- 4) Tentukan SAFE vs CHASE vs THREAT
+    local hasDanger = (kind == "threat")
+        or (kind == "chase")
+        or (monsterId ~= nil)
+        or isFake1225
+        or isTrickSingleGuest
+        or (rawget(sc, "pursuer") ~= nil)
+        or (rawget(sc, "chase1230") ~= nil)
+        or (rawget(sc, "run1225") ~= nil)
+        or (rawget(sc, "rush1225") ~= nil)
+        or (rawget(sc, "door1224") ~= nil)
+        or (rawget(sc, "back1236") == true)
 
-    if not hasThreat then
+    if not hasDanger then
         RoundState.action = "SAFE"
-        local gName = describeCast(guestId)
-        if realHumanCount > 0 or gName then
-            RoundState.label = "Penumpang Aman (" .. (gName or "Warga") .. ") — Biarkan Masuk"
+        if actIsOdd or (actInfo and actInfo.calm) then
+            RoundState.label = "Kejadian Aneh Aman — Jangan Tutup"
+        elseif realHumanCount > 0 or guestId ~= nil then
+            RoundState.label = "Warga Aman (" .. (describeCast(guestId) or "Penumpang") .. ") — Biarkan Masuk"
             Stats.saved += 1
         else
-            RoundState.label = "Lantai Aman — Jangan Tutup"
+            RoundState.label = "Lantai Aman — Biarkan Terbuka"
         end
-        return
+        return true
     end
 
-    if realHumanCount > 0 and maxBoardTime > 0 and maxBoardTime < (danger - 0.08) then
+    if realHumanCount > 0 and maxBoardTime > 0 and maxBoardTime < (danger - 0.06) then
         RoundState.action = "CHASE"
-        RoundState.waitHumanUntil = maxBoardTime + 0.045
-        local mName = describeCast(monsterId) or "Anomali"
+        RoundState.waitHumanUntil = maxBoardTime + 0.04
+        local mName = describeCast(monsterId) or (isFake1225 and "Penumpang Palsu") or "Anomali"
         RoundState.label = string.format("Tunggu %d Warga (%.2fs) -> Tutup [%s]", realHumanCount, RoundState.waitHumanUntil, mName)
         Stats.saved += realHumanCount
     else
         RoundState.action = "THREAT"
-        local mName = describeCast(monsterId) or (isTrickGuest and "Penyamaran/Mimic") or "Anomali"
+        local mName = describeCast(monsterId)
+            or (isFake1225 and "Penumpang Palsu/Fake")
+            or (isTrickSingleGuest and "Penyamaran/Mimic")
+            or "Anomali"
         RoundState.label = string.format("BAHAYA: %s (Batas %.2fs)", mName, danger)
     end
+
+    return true
 end
 
 local function getElapsed()
-    if RoundState.liveElapsed and (os.clock() - RoundState.liveElapsedStamp) < 0.25 then
+    if RoundState.liveElapsed and (os.clock() - RoundState.liveElapsedStamp) < 0.20 then
         return math.max(0, RoundState.liveElapsed)
     end
     if RoundState.clockFn and RoundState.at > 0 then
@@ -392,8 +514,89 @@ local function getElapsed()
 end
 
 -- ============================================================================
--- 5. HOOK MODUL ENGINE + CHANNEL + MEMORY GC SCANNER (SOLO & MULTIPLAYER)
+-- 5. HOOK MODUL + UPVALUE EXTRACTOR + ON-DEMAND GC SCANNER
 -- ============================================================================
+local function inspectCandidateTable(obj)
+    if type(obj) ~= "table" then return end
+
+    local left = rawget(obj, "left")
+    if left ~= nil and typeof(left) == "Instance" and left.Name == "LeftDoor" then
+        local right = rawget(obj, "right")
+        if right ~= nil and typeof(right) == "Instance" and right.Name == "RightDoor" then
+            if LiveRefs.ride == nil then
+                LiveRefs.ride = obj
+            else
+                local curAt = tonumber(rawget(LiveRefs.ride, "at")) or 0
+                local newAt = tonumber(rawget(obj, "at")) or 0
+                local curDone = rawget(LiveRefs.ride, "verdict") ~= nil
+                local newDone = rawget(obj, "verdict") ~= nil
+                if (curDone and not newDone) or (newAt > curAt) then
+                    LiveRefs.ride = obj
+                end
+            end
+        end
+    end
+
+    if rawget(obj, "lastRadio") ~= nil and type(rawget(obj, "used")) == "table" and type(rawget(obj, "roster")) == "table" then
+        LiveRefs.radio = obj
+    elseif rawget(obj, "people") ~= nil and typeof(rawget(obj, "root")) == "Instance" and rawget(obj, "root").Name == "Inside1235" then
+        LiveRefs.inside = obj
+        local dTbl = rawget(obj, "d")
+        if type(dTbl) == "table" and type(rawget(dTbl, "now")) == "function" then
+            LiveRefs.nowFn = rawget(dTbl, "now")
+        end
+    elseif rawget(obj, "tapWord") ~= nil and typeof(rawget(obj, "root")) == "Instance" and rawget(obj, "root").Name == "Hold1258" then
+        LiveRefs.hold = obj
+        local dTbl = rawget(obj, "d")
+        if type(dTbl) == "table" and type(rawget(dTbl, "now")) == "function" then
+            LiveRefs.nowFn = rawget(dTbl, "now")
+        end
+    elseif rawget(obj, "mode") ~= nil and typeof(rawget(obj, "close")) == "Instance" and rawget(obj, "close").Name == "Close" then
+        LiveRefs.hud = obj
+    end
+
+    local sc = rawget(obj, "scene")
+    local tok = rawget(obj, "token")
+    if type(sc) == "table" and tok ~= nil and rawget(obj, "verdict") == nil and not SeenScenes[sc] then
+        if rawget(sc, "danger") ~= nil or rawget(sc, "kind") ~= nil or rawget(sc, "emptyFloor") ~= nil or rawget(sc, "inside1235") ~= nil then
+            pcall(analyzeEncounter, obj, "GCMemory")
+        end
+    end
+end
+
+local function extractFromSignalUpvalues(sig)
+    if not sig or not getUpvaluesFn or type(getconnections) ~= "function" then
+        return
+    end
+    pcall(function()
+        for _, conn in ipairs(getconnections(sig)) do
+            local fn = conn.Function
+            if type(fn) == "function" then
+                local okUp, ups = pcall(getUpvaluesFn, fn)
+                if okUp and type(ups) == "table" then
+                    for _, v in pairs(ups) do
+                        if type(v) == "table" then
+                            inspectCandidateTable(v)
+                            if not table.find(LiveRefs.controllers, v) then
+                                if rawget(v, "scene") ~= nil or rawget(v, "token") ~= nil or rawget(v, "ride") ~= nil or rawget(v, "current") ~= nil then
+                                    if #LiveRefs.controllers < 16 then
+                                        table.insert(LiveRefs.controllers, v)
+                                    end
+                                end
+                            end
+                            for _, sub in pairs(v) do
+                                if type(sub) == "table" then
+                                    inspectCandidateTable(sub)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
 local function hookMethod(modName, methodName, wrapperFactory)
     local mod = safeRequire(modName)
     if type(mod) ~= "table" or type(mod[methodName]) ~= "function" then
@@ -413,8 +616,8 @@ hookMethod("CabinRadio", "start", function(orig)
         if type(self) == "table" then
             LiveRefs.radio = self
         end
-        if type(packet) == "table" and type(packet.scene) == "table" then
-            pcall(analyzeEncounter, packet, "RadioEngine")
+        if type(packet) == "table" then
+            pcall(analyzeEncounter, packet, "RadioHook")
         end
         return orig(self, packet, ...)
     end
@@ -422,16 +625,24 @@ end)
 
 hookMethod("Hold1258", "before", function(orig)
     return function(self, rideObj, now, ...)
+        if type(self) == "table" then
+            LiveRefs.hold = self
+            local dTbl = rawget(self, "d")
+            if type(dTbl) == "table" and type(rawget(dTbl, "now")) == "function" then
+                LiveRefs.nowFn = rawget(dTbl, "now")
+            end
+        end
         if type(rideObj) == "table" then
             LiveRefs.ride = rideObj
-            if type(rideObj.scene) == "table" then
-                pcall(analyzeEncounter, rideObj, "RideEngine")
-                if type(now) == "number" and type(rideObj.at) == "number" then
-                    RoundState.liveElapsed = now - rideObj.at
+            local sc = rawget(rideObj, "scene")
+            if type(sc) == "table" then
+                pcall(analyzeEncounter, rideObj, "RideHook")
+                if RoundState.scene == sc and type(now) == "number" and type(rawget(rideObj, "at")) == "number" then
+                    RoundState.liveElapsed = now - rawget(rideObj, "at")
                     RoundState.liveElapsedStamp = os.clock()
                 end
             end
-            if rideObj.verdict ~= nil then
+            if rawget(rideObj, "verdict") ~= nil and (rawget(rideObj, "scene") == RoundState.scene or rawget(rideObj, "token") == RoundState.token) then
                 RoundState.resolved = true
             end
         end
@@ -443,10 +654,11 @@ hookMethod("Chase1230", "before", function(orig)
     return function(self, rideObj, now, ...)
         if type(rideObj) == "table" then
             LiveRefs.ride = rideObj
-            if type(rideObj.scene) == "table" then
-                pcall(analyzeEncounter, rideObj, "ChaseEngine")
-                if type(now) == "number" and type(rideObj.at) == "number" then
-                    RoundState.liveElapsed = now - rideObj.at
+            local sc = rawget(rideObj, "scene")
+            if type(sc) == "table" then
+                pcall(analyzeEncounter, rideObj, "ChaseHook")
+                if RoundState.scene == sc and type(now) == "number" and type(rawget(rideObj, "at")) == "number" then
+                    RoundState.liveElapsed = now - rawget(rideObj, "at")
                     RoundState.liveElapsedStamp = os.clock()
                 end
             end
@@ -458,10 +670,8 @@ end)
 hookMethod("Ring31", "update", function(orig)
     return function(self, elapsed, scene, canClose, ...)
         if type(scene) == "table" then
-            if RoundState.scene ~= scene then
-                pcall(analyzeEncounter, { token = scene, scene = scene, at = 0 }, "RingEngine")
-            end
-            if type(elapsed) == "number" and elapsed >= 0 then
+            pcall(analyzeEncounter, { token = rawget(scene, "token"), scene = scene, at = 0 }, "RingHook")
+            if type(elapsed) == "number" and elapsed >= 0 and RoundState.scene == scene then
                 RoundState.liveElapsed = elapsed
                 RoundState.liveElapsedStamp = os.clock()
             end
@@ -470,13 +680,26 @@ hookMethod("Ring31", "update", function(orig)
     end
 end)
 
+hookMethod("Shadow", "update", function(orig)
+    return function(self, scene, elapsed, ...)
+        if type(scene) == "table" then
+            pcall(analyzeEncounter, { token = rawget(scene, "token"), scene = scene, at = 0 }, "ShadowHook")
+            if type(elapsed) == "number" and elapsed >= 0 and RoundState.scene == scene then
+                RoundState.liveElapsed = elapsed
+                RoundState.liveElapsedStamp = os.clock()
+            end
+        end
+        return orig(self, scene, elapsed, ...)
+    end
+end)
+
 hookMethod("Inside1235", "start", function(orig)
     return function(self, packet, ...)
         if type(self) == "table" then
             LiveRefs.inside = self
         end
-        if type(packet) == "table" and type(packet.scene) == "table" then
-            pcall(analyzeEncounter, packet, "InsideEngine")
+        if type(packet) == "table" then
+            pcall(analyzeEncounter, packet, "InsideHook")
         end
         return orig(self, packet, ...)
     end
@@ -489,7 +712,8 @@ local function scanPacketDeep(val, depth)
         return
     end
     if rawget(val, "verdict") ~= nil or rawget(val, "outcome") ~= nil then
-        if rawget(val, "token") == nil or rawget(val, "token") == RoundState.token then
+        local vTok = rawget(val, "token")
+        if vTok ~= nil and vTok == RoundState.token then
             RoundState.resolved = true
         end
     end
@@ -501,6 +725,7 @@ local function scanPacketDeep(val, depth)
 end
 
 if Channel and Channel:IsA("RemoteEvent") then
+    extractFromSignalUpvalues(Channel.OnClientEvent)
     table.insert(Connections, Channel.OnClientEvent:Connect(function(...)
         for i = 1, select("#", ...) do
             local arg = select(i, ...)
@@ -511,64 +736,39 @@ if Channel and Channel:IsA("RemoteEvent") then
     end))
 end
 
--- Background Memory GC Scanner (untuk executor isolated require seperti Solara/Xeno/Mobile)
+-- Fast On-Demand GC Scanner (instan saat pintu lantai baru terbuka jika hook terisolasi)
 if type(getgc) == "function" then
     task.spawn(function()
         while Alive do
-            if LiveRefs.ride then
-                local ld = rawget(LiveRefs.ride, "left")
-                if typeof(ld) ~= "Instance" or not ld.Parent then
-                    LiveRefs.ride = nil
-                end
-            end
-            if LiveRefs.inside then
-                local rt = rawget(LiveRefs.inside, "root")
-                if typeof(rt) ~= "Instance" or not rt.Parent then
-                    LiveRefs.inside = nil
-                end
-            end
-            if LiveRefs.hud then
-                local cl = rawget(LiveRefs.hud, "close")
-                if typeof(cl) ~= "Instance" or not cl.Parent then
-                    LiveRefs.hud = nil
-                end
-            end
+            local now = os.clock()
+            local needFastScan = DoorCycle.gcScanRequested
+                or (DoorCycle.isOpen and DoorCycle.analyzedCycle < DoorCycle.id and (now - DoorCycle.lastGcScan) > 0.35)
+                or (LiveRefs.ride == nil and LiveRefs.radio == nil and (now - DoorCycle.lastGcScan) > 2.0)
 
-            local needScan = (LiveRefs.ride == nil or LiveRefs.radio == nil or LiveRefs.inside == nil)
-            if needScan then
+            if needFastScan then
+                DoorCycle.gcScanRequested = false
+                DoorCycle.lastGcScan = now
                 pcall(function()
                     local list = getgc(true)
                     for i = 1, #list do
                         if not Alive then return end
                         local obj = list[i]
                         if type(obj) == "table" then
-                            local left = rawget(obj, "left")
-                            if left ~= nil and typeof(left) == "Instance" and left.Name == "LeftDoor" then
-                                local right = rawget(obj, "right")
-                                if right ~= nil and typeof(right) == "Instance" and right.Name == "RightDoor" then
-                                    LiveRefs.ride = obj
-                                end
-                            elseif rawget(obj, "lastRadio") ~= nil and type(rawget(obj, "used")) == "table" and type(rawget(obj, "roster")) == "table" then
-                                LiveRefs.radio = obj
-                            elseif rawget(obj, "people") ~= nil and typeof(rawget(obj, "root")) == "Instance" and rawget(obj, "root").Name == "Inside1235" then
-                                LiveRefs.inside = obj
-                            elseif rawget(obj, "mode") ~= nil and typeof(rawget(obj, "close")) == "Instance" and rawget(obj, "close").Name == "Close" then
-                                LiveRefs.hud = obj
-                            end
+                            inspectCandidateTable(obj)
                         end
-                        if i % 3500 == 0 then
+                        if not DoorCycle.isOpen and (i % 5000 == 0) then
                             task.wait()
                         end
                     end
                 end)
             end
-            task.wait((LiveRefs.ride and LiveRefs.radio) and 5.0 or 1.8)
+            task.wait(0.10)
         end
     end)
 end
 
 -- ============================================================================
--- 6. HELPER INPUT MULTI-METODE (HP TOUCH + PC + FIRESIGNAL)
+-- 6. HELPER INPUT MULTI-METODE (FIRESIGNAL + SPACE + KLIK TOMBOL TUTUP)
 -- ============================================================================
 local LastCloseFire = 0
 local LastQTEFire = 0
@@ -579,7 +779,7 @@ local function fireGuiButton(btn)
     end
 
     local fired = false
-    local sigNames = { "MouseButton1Down", "Activated", "MouseButton1Click" }
+    local sigNames = { "Activated", "MouseButton1Down", "MouseButton1Click" }
 
     if type(getconnections) == "function" then
         for _, sName in ipairs(sigNames) do
@@ -617,63 +817,71 @@ local function fireGuiButton(btn)
     return fired
 end
 
-local function sendPhysicalClick(guiTarget, alsoPressSpace)
-    if not VirtualInputManager then
-        return
-    end
-    if alsoPressSpace then
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-            task.delay(0.025, function()
-                pcall(function()
-                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
-                end)
+local function sendSpaceKey()
+    if not VirtualInputManager then return end
+    pcall(function()
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+        task.delay(0.025, function()
+            pcall(function()
+                VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
             end)
         end)
-    end
-    if guiTarget and guiTarget.AbsoluteSize.X > 2 and guiTarget.AbsoluteSize.Y > 2 then
-        pcall(function()
-            local sg = guiTarget:FindFirstAncestorOfClass("ScreenGui")
-            local inset = (sg and sg.IgnoreGuiInset) and Vector2.zero or GuiService:GetGuiInset()
-            local pos = guiTarget.AbsolutePosition
-            local sz = guiTarget.AbsoluteSize
-            local cx = pos.X + sz.X * 0.5 + inset.X
-            local cy = pos.Y + sz.Y * 0.5 + inset.Y
-            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-            task.delay(0.025, function()
-                pcall(function()
-                    VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
-                end)
-            end)
-        end)
-    end
+    end)
 end
 
-local function triggerCloseDoor(closeBtn, housingFrame)
+local function sendScreenTap(guiTarget)
+    if not VirtualInputManager or not guiTarget then return end
+    if guiTarget.AbsoluteSize.X <= 2 or guiTarget.AbsoluteSize.Y <= 2 then return end
+    pcall(function()
+        local sg = guiTarget:FindFirstAncestorOfClass("ScreenGui")
+        local inset = (sg and sg.IgnoreGuiInset) and Vector2.zero or GuiService:GetGuiInset()
+        local pos = guiTarget.AbsolutePosition
+        local sz = guiTarget.AbsoluteSize
+        local cx = pos.X + sz.X * 0.5 + inset.X
+        local cy = pos.Y + sz.Y * 0.5 + inset.Y
+        VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+        task.delay(0.025, function()
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+            end)
+        end)
+    end)
+end
+
+local function triggerCloseDoor(closeBtn, housingFrame, doorOpenRatio)
     local now = os.clock()
-    if now - LastCloseFire < 0.06 then
+    if now - LastCloseFire < 0.065 then
         return false
     end
     LastCloseFire = now
 
+    if RoundState.firstTryAt == 0 then
+        RoundState.firstTryAt = now
+    end
+
+    local wasActiveBefore = (closeBtn ~= nil and closeBtn.Active == true)
     local didFire = false
     if closeBtn then
         didFire = fireGuiButton(closeBtn)
     end
 
-    local stillOpen = true
-    if LiveRefs.ride and rawget(LiveRefs.ride, "closing") ~= nil then
-        stillOpen = false
-    elseif closeBtn and closeBtn.Active == false and didFire then
-        stillOpen = false
-    end
+    local rideClosing = LiveRefs.ride
+        and rawget(LiveRefs.ride, "scene") == RoundState.scene
+        and rawget(LiveRefs.ride, "closing") ~= nil
 
-    if stillOpen or not didFire then
-        local closeVisible = closeBtn
-            and closeBtn.Visible
-            and (not closeBtn.Parent or not closeBtn.Parent:IsA("GuiObject") or closeBtn.Parent.Visible)
-        local clickTarget = (closeVisible and closeBtn.AbsoluteSize.X > 4 and closeBtn) or housingFrame
-        sendPhysicalClick(clickTarget, true)
+    local confirmedClosing = rideClosing
+        or DoorCycle.closingMotion
+        or (wasActiveBefore and closeBtn.Active == false and didFire)
+
+    if not confirmedClosing and (doorOpenRatio or 1) > 0.14 then
+        sendSpaceKey()
+        if not didFire or (now - RoundState.firstTryAt) > 0.09 then
+            local closeVisible = closeBtn
+                and closeBtn.Visible
+                and (not closeBtn.Parent or not closeBtn.Parent:IsA("GuiObject") or closeBtn.Parent.Visible)
+            local clickTarget = (closeVisible and closeBtn.AbsoluteSize.X > 4 and closeBtn) or housingFrame
+            sendScreenTap(clickTarget)
+        end
     end
 
     RoundState.closeSentAt = now
@@ -685,9 +893,10 @@ local function triggerCloseDoor(closeBtn, housingFrame)
 end
 
 -- ============================================================================
--- 7. REFERENSI UI NIGHTWATCH & DETEKSI BUKAAN PINTU LIFT REAL-TIME
+-- 7. REFERENSI UI NIGHTWATCH & DETEKSI PINTU LIFT REAL-TIME
 -- ============================================================================
 local CachedCabinRoot = nil
+local UpvaluesExtractedForBtn = nil
 
 local function getCabinRoot()
     if CachedCabinRoot and CachedCabinRoot.Parent and CachedCabinRoot:IsDescendantOf(LocalPlayer) then
@@ -713,16 +922,16 @@ local function getCabinRoot()
 end
 
 local function getDoorOpenRatio(innerCabin)
+    local opening = innerCabin and innerCabin:FindFirstChild("Opening")
+    local leftDoor = opening and opening:FindFirstChild("LeftDoor")
+    if leftDoor and leftDoor:IsA("GuiObject") then
+        return math.clamp(-leftDoor.Position.X.Offset / 174, 0, 1)
+    end
     if LiveRefs.ride then
         local ld = rawget(LiveRefs.ride, "left")
         if ld and typeof(ld) == "Instance" and ld.Parent then
             return math.clamp(-ld.Position.X.Offset / 174, 0, 1)
         end
-    end
-    local opening = innerCabin and innerCabin:FindFirstChild("Opening")
-    local leftDoor = opening and opening:FindFirstChild("LeftDoor")
-    if leftDoor and leftDoor:IsA("GuiObject") then
-        return math.clamp(-leftDoor.Position.X.Offset / 174, 0, 1)
     end
     return 0
 end
@@ -763,7 +972,6 @@ local function checkVisualThreatFallback(innerCabin)
         return false, nil
     end
 
-    -- Tunggu jika masih ada warga manusia berjalan masuk dari luar
     for i = 1, 3 do
         local g = world:FindFirstChild("Guest" .. i)
         if g and g:IsA("ImageLabel") and g.Visible and g.Image ~= "" and g.ImageTransparency < 0.9 then
@@ -811,7 +1019,7 @@ local function checkVisualThreatFallback(innerCabin)
 end
 
 -- ============================================================================
--- 8. PANEL UI MINIMALIS (DRAGGABLE, HP & PC FRIENDLY)
+-- 8. PANEL UI MINIMALIS v3 (DRAGGABLE, HP & PC FRIENDLY)
 -- ============================================================================
 local function getSafeGuiParent()
     if type(gethui) == "function" then
@@ -837,8 +1045,8 @@ Screen.Parent = getSafeGuiParent()
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(258, 220)
-Main.Position = UDim2.new(0, 14, 0.5, -110)
+Main.Size = UDim2.fromOffset(262, 222)
+Main.Position = UDim2.new(0, 14, 0.5, -111)
 Main.BackgroundColor3 = Color3.fromRGB(14, 17, 24)
 Main.BorderSizePixel = 0
 Main.Active = true
@@ -873,7 +1081,7 @@ TitleLbl.Font = Enum.Font.GothamBold
 TitleLbl.TextSize = 12
 TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 TitleLbl.TextColor3 = Color3.fromRGB(240, 246, 255)
-TitleLbl.Text = "🛗 AUTO LIFT GUARD v2"
+TitleLbl.Text = "🛗 AUTO LIFT GUARD v3"
 TitleLbl.Parent = Header
 
 local MinBtn = Instance.new("TextButton")
@@ -948,7 +1156,7 @@ MetaLbl.Font = Enum.Font.Gotham
 MetaLbl.TextSize = 9
 MetaLbl.TextXAlignment = Enum.TextXAlignment.Left
 MetaLbl.TextColor3 = Color3.fromRGB(130, 148, 175)
-MetaLbl.Text = "Sumber: Menunggu... | Pintu: 0% | Tutup: 0"
+MetaLbl.Text = "Src: Siaga | Lantai: 0 | Pintu: 0% | Tutup: 0"
 MetaLbl.Parent = StatusBox
 
 local function createToggleRow(yOffset, titleText, getter, setter)
@@ -1052,7 +1260,7 @@ end
 MinBtn.Activated:Connect(function()
     Config.minimized = not Config.minimized
     Body.Visible = not Config.minimized
-    Main.Size = Config.minimized and UDim2.fromOffset(215, 30) or UDim2.fromOffset(258, 220)
+    Main.Size = Config.minimized and UDim2.fromOffset(215, 30) or UDim2.fromOffset(262, 222)
     MinBtn.Text = Config.minimized and "+" or "—"
 end)
 
@@ -1083,30 +1291,86 @@ ExitBtn.Activated:Connect(cleanup)
 Env.__KIM_ELEVATOR_CLEANUP = cleanup
 
 -- ============================================================================
--- 9. LOOP OTOMATISASI UTAMA (ANTI-STUCK)
+-- 9. SINKRONISASI MEMORI TANPA KONFLIK & WATCHDOG SIKLUS PINTU
 -- ============================================================================
 local function pollLiveEngineState()
-    if LiveRefs.ride then
-        local sc = rawget(LiveRefs.ride, "scene")
-        if type(sc) == "table" and RoundState.scene ~= sc then
-            analyzeEncounter(LiveRefs.ride, "LiveMemory")
+    for _, ctrl in ipairs(LiveRefs.controllers) do
+        if type(ctrl) == "table" then
+            if type(rawget(ctrl, "scene")) == "table" then
+                analyzeEncounter(ctrl, "UpvalCtrl")
+            end
+            for _, fieldName in ipairs({ "ride", "current", "round", "state", "packet" }) do
+                local sub = rawget(ctrl, fieldName)
+                if type(sub) == "table" and type(rawget(sub, "scene")) == "table" then
+                    analyzeEncounter(sub, "UpvalSub")
+                end
+            end
         end
-        if rawget(LiveRefs.ride, "verdict") ~= nil then
+    end
+
+    if LiveRefs.ride then
+        if type(rawget(LiveRefs.ride, "scene")) == "table" then
+            analyzeEncounter(LiveRefs.ride, "RideMem")
+        end
+        if rawget(LiveRefs.ride, "scene") == RoundState.scene and rawget(LiveRefs.ride, "verdict") ~= nil then
             RoundState.resolved = true
         end
     end
+
     if LiveRefs.radio then
         local pkt = rawget(LiveRefs.radio, "startPacket")
-        if type(pkt) == "table" and type(pkt.scene) == "table" and RoundState.scene ~= pkt.scene then
-            analyzeEncounter(pkt, "RadioMemory")
+        if type(pkt) == "table" and type(rawget(pkt, "scene")) == "table" then
+            analyzeEncounter(pkt, "RadioMem")
+        end
+    end
+
+    if LiveRefs.inside then
+        local iTok = rawget(LiveRefs.inside, "token")
+        local iScene = rawget(LiveRefs.inside, "scene")
+        if iTok ~= nil and type(iScene) == "table" then
+            analyzeEncounter({
+                token = iTok,
+                at = rawget(LiveRefs.inside, "at"),
+                scene = iScene,
+            }, "InsideMem")
         end
     end
 end
 
+local function updateDoorWatchdog(doorOpenRatio)
+    local delta = doorOpenRatio - DoorCycle.prevRatio
+    DoorCycle.closingMotion = (delta < -0.018 and doorOpenRatio < 0.94)
+    DoorCycle.prevRatio = doorOpenRatio
+
+    if not DoorCycle.isOpen and doorOpenRatio > 0.20 then
+        DoorCycle.isOpen = true
+        DoorCycle.id += 1
+        DoorCycle.openedAt = os.clock()
+
+        local freshPacketAlreadyLoaded = (not RoundState.resolved)
+            and (RoundState.scene ~= nil)
+            and ((os.clock() - RoundState.analyzedAt) <= 5.5)
+
+        if freshPacketAlreadyLoaded then
+            DoorCycle.analyzedCycle = DoorCycle.id
+        else
+            clearCurrentFloorState()
+            DoorCycle.gcScanRequested = true
+        end
+    elseif DoorCycle.isOpen and doorOpenRatio <= 0.04 then
+        DoorCycle.isOpen = false
+        DoorCycle.closingMotion = false
+        if RoundState.scene ~= nil and RoundState.action ~= "INSIDE" then
+            RoundState.resolved = true
+        end
+    end
+end
+
+-- ============================================================================
+-- 10. LOOP OTOMATISASI UTAMA
+-- ============================================================================
 local function stepAuto()
     if not Alive then return end
-
-    pollLiveEngineState()
 
     local cabinRoot = getCabinRoot()
     if not cabinRoot then
@@ -1127,11 +1391,21 @@ local function stepAuto()
     local closeBtn = hudCabin and hudCabin:FindFirstChild("Close")
     local housing = cabinRoot:FindFirstChild("Housing")
 
+    if closeBtn and closeBtn ~= UpvaluesExtractedForBtn then
+        UpvaluesExtractedForBtn = closeBtn
+        extractFromSignalUpvalues(closeBtn.Activated)
+        extractFromSignalUpvalues(closeBtn.MouseButton1Down)
+    end
+
     local doorOpenRatio = getDoorOpenRatio(innerCabin)
-    local canCloseNow = (closeBtn and closeBtn.Active) or (doorOpenRatio > 0.18)
+    updateDoorWatchdog(doorOpenRatio)
+    pollLiveEngineState()
+
+    local canCloseNow = (closeBtn and closeBtn.Active) or (doorOpenRatio > 0.16)
     MetaLbl.Text = string.format(
-        "Sumber: %s | Pintu: %d%% | Tutup: %d",
+        "Src: %s | Lantai: %d | Pintu: %d%% | Tutup: %d",
         LiveRefs.source,
+        Stats.floors,
         math.floor(doorOpenRatio * 100 + 0.5),
         Stats.closed
     )
@@ -1144,7 +1418,7 @@ local function stepAuto()
             if skipBtn and skipBtn.Visible and (os.clock() - LastQTEFire) > 0.25 then
                 LastQTEFire = os.clock()
                 if not fireGuiButton(skipBtn) then
-                    sendPhysicalClick(skipBtn, false)
+                    sendScreenTap(skipBtn)
                 end
             end
         end
@@ -1152,7 +1426,7 @@ local function stepAuto()
         return
     end
 
-    -- B. Cek apakah sedang di Menu Pilih Bab / Debrief (tanpa mengandalkan Hud.Cabin.Visible!)
+    -- B. Cek Menu Pilih Lantai / Debrief Akhir Ronde
     local lobbyMenu = hud and hud:FindFirstChild("Lobby")
     local chaptersMenu = hud and hud:FindFirstChild("ChaptersMenu")
     local debriefMenu = hud and hud:FindFirstChild("Debrief")
@@ -1173,35 +1447,35 @@ local function stepAuto()
     if Config.autoQTE and innerCabin then
         local now = os.clock()
         local push = innerCabin:FindFirstChild("Push1225")
-        if push and push.Visible and (now - LastQTEFire) >= 0.055 then
+        if push and push.Visible and (now - LastQTEFire) >= 0.05 then
             LastQTEFire = now
             Stats.qte += 1
-            if not (closeBtn and fireGuiButton(closeBtn)) then
-                sendPhysicalClick(housing or closeBtn, true)
-            end
+            fireGuiButton(closeBtn)
+            sendSpaceKey()
+            sendScreenTap(housing or closeBtn)
             setStatusVisual("⚡ AUTO QTE: DORONG!", "Menahan pintu dari paksaan anomali!", Color3.fromRGB(251, 191, 36))
             return
         end
 
         local hold = innerCabin:FindFirstChild("Hold1258")
         local holdBar = hold and hold:FindFirstChild("Bar")
-        if hold and hold.Visible and holdBar and holdBar.Visible and (now - LastQTEFire) >= 0.055 then
+        if hold and hold.Visible and holdBar and holdBar.Visible and (now - LastQTEFire) >= 0.05 then
             LastQTEFire = now
             Stats.qte += 1
-            if not (closeBtn and fireGuiButton(closeBtn)) then
-                sendPhysicalClick(housing or closeBtn, true)
-            end
+            fireGuiButton(closeBtn)
+            sendSpaceKey()
+            sendScreenTap(housing or closeBtn)
             setStatusVisual("⚡ AUTO QTE: TAHAN PINTU!", "Spam tap otomatis menahan tangan monster!", Color3.fromRGB(251, 191, 36))
             return
         end
 
         local fight = innerCabin:FindFirstChild("Fight1236")
-        if fight and fight.Visible and (now - LastQTEFire) >= 0.055 then
+        if fight and fight.Visible and (now - LastQTEFire) >= 0.05 then
             LastQTEFire = now
             Stats.qte += 1
-            if not (closeBtn and fireGuiButton(closeBtn)) then
-                sendPhysicalClick(housing or closeBtn, true)
-            end
+            fireGuiButton(closeBtn)
+            sendSpaceKey()
+            sendScreenTap(housing or closeBtn)
             setStatusVisual("⚡ AUTO QTE: LAWAN!", "Spam tap melepaskan cengkeraman!", Color3.fromRGB(251, 191, 36))
             return
         end
@@ -1221,7 +1495,7 @@ local function stepAuto()
                 local badIdx = tonumber(q.bad)
                 local atTime = tonumber(rawget(LiveRefs.inside, "at")) or 0
                 local dTbl = rawget(LiveRefs.inside, "d")
-                local nowFn = type(dTbl) == "table" and dTbl.now
+                local nowFn = type(dTbl) == "table" and rawget(dTbl, "now")
                 local okNow, curNow = pcall(function() return nowFn and nowFn() or nil end)
                 local readyTime = (not okNow or not curNow) or ((curNow - atTime) >= 2.66)
                 if badIdx and readyTime and rawget(LiveRefs.inside, "slot") == nil then
@@ -1230,7 +1504,6 @@ local function stepAuto()
                     end)
                     if rawget(LiveRefs.inside, "slot") ~= nil then
                         RoundState.impostorTapped = true
-                        Stats.impostor += 1
                         RoundState.label = string.format("Impostor #%d berhasil ditunjuk!", badIdx)
                         return
                     end
@@ -1240,16 +1513,17 @@ local function stepAuto()
             if box and lightsOn then
                 local sc = RoundState.scene
                 local targetBtn = nil
+                local insideData = sc and rawget(sc, "inside1235")
 
-                if sc and type(sc.inside1235) == "table" and getElapsed() >= 2.68 then
-                    local castCount = type(sc.inside1235.cast) == "table" and #sc.inside1235.cast or 0
-                    local badIdx = tonumber(sc.inside1235.bad)
+                if type(insideData) == "table" and getElapsed() >= 2.68 then
+                    local castCount = type(insideData.cast) == "table" and #insideData.cast or 0
+                    local badIdx = tonumber(insideData.bad)
                     local slotMap = INSIDE_SLOTS[castCount]
                     local btnNum = slotMap and badIdx and slotMap[badIdx]
                     if btnNum then
                         targetBtn = box:FindFirstChild("Tap" .. tostring(btnNum))
                     end
-                elseif RoundState.token == nil then
+                else
                     local visibleSlots = {}
                     for i = 1, 5 do
                         local man = box:FindFirstChild("Man" .. i)
@@ -1269,10 +1543,9 @@ local function stepAuto()
 
                 if targetBtn and targetBtn.Visible and targetBtn.Active then
                     if not fireGuiButton(targetBtn) then
-                        sendPhysicalClick(targetBtn, false)
+                        sendScreenTap(targetBtn)
                     end
                     RoundState.impostorTapped = true
-                    Stats.impostor += 1
                     RoundState.label = "Impostor berhasil ditunjuk!"
                 end
             end
@@ -1284,17 +1557,25 @@ local function stepAuto()
     if doorOpenRatio <= 0.04 and (not closeBtn or not closeBtn.Active) then
         setStatusVisual(
             "🛗 LIFT BERJALAN",
-            string.format("Menuju lantai berikutnya... (Anomali ditahan: %d)", Stats.closed),
+            string.format("Menuju lantai berikutnya... (Ditahan: %d)", Stats.closed),
             Color3.fromRGB(96, 165, 250)
         )
         return
     end
 
-    -- E. Keputusan Utama Saat Pintu Lift Terbuka di Lantai
-    if RoundState.token ~= nil and not RoundState.resolved then
+    -- E. Keputusan Utama Saat Pintu Lift Terbuka
+    if RoundState.scene ~= nil and not RoundState.resolved then
         local elapsed = getElapsed()
 
         if RoundState.action == "SAFE" then
+            if Config.autoDoor and canCloseNow then
+                local cueDanger, cueReason = checkVisualThreatFallback(innerCabin)
+                if cueDanger and string.find(cueReason or "", "Cue", 1, true) then
+                    setStatusVisual("🔴 CUE DARURAT — TUTUP!", cueReason, Color3.fromRGB(248, 113, 113))
+                    triggerCloseDoor(closeBtn, housing, doorOpenRatio)
+                    return
+                end
+            end
             setStatusVisual("🟢 LANTAI AMAN — TAHAN", RoundState.label, Color3.fromRGB(74, 222, 128))
             return
 
@@ -1309,7 +1590,7 @@ local function stepAuto()
             else
                 setStatusVisual("🔴 WARGA MASUK -> TUTUP!", RoundState.label, Color3.fromRGB(248, 113, 113))
                 if Config.autoDoor and canCloseNow then
-                    triggerCloseDoor(closeBtn, housing)
+                    triggerCloseDoor(closeBtn, housing, doorOpenRatio)
                 end
             end
             return
@@ -1317,7 +1598,7 @@ local function stepAuto()
         elseif RoundState.action == "THREAT" then
             local targetClose = 0.05
             if Config.humanize then
-                targetClose = math.min(RoundState.cueAt + 0.18, RoundState.dangerAt - 0.85)
+                targetClose = math.min(RoundState.cueAt + 0.16, RoundState.dangerAt - 0.85)
             end
             targetClose = math.max(targetClose, RoundState.specialWait)
             targetClose = math.max(0.04, targetClose)
@@ -1331,19 +1612,19 @@ local function stepAuto()
             else
                 setStatusVisual("🔴 ANOMALI — MENUTUP PINTU!", RoundState.label, Color3.fromRGB(248, 113, 113))
                 if Config.autoDoor and canCloseNow then
-                    triggerCloseDoor(closeBtn, housing)
+                    triggerCloseDoor(closeBtn, housing, doorOpenRatio)
                 end
             end
             return
         end
     end
 
-    -- F. Fallback Visual (jika masuk di tengah lantai / executor tanpa GC)
+    -- F. Fallback Visual
     if Config.autoDoor and canCloseNow then
         local isDanger, reason = checkVisualThreatFallback(innerCabin)
         if isDanger then
             setStatusVisual("🔴 ANOMALI VISUAL — TUTUP!", reason or "Ancaman terdeteksi", Color3.fromRGB(248, 113, 113))
-            triggerCloseDoor(closeBtn, housing)
+            triggerCloseDoor(closeBtn, housing, doorOpenRatio)
             return
         end
     end
